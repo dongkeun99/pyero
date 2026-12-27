@@ -1,18 +1,11 @@
 {
   "actor": "claude",
-  "taskId": "m0-ui-bootstrap-final",
+  "taskId": "worklog-eod",
   "paths": [
-    "CLAUDE.md",
-    "index.html",
-    "styles/base.css",
-    "src/ui/main.ts",
-    "tests/ui/color-tokens.test.ts",
+    "docs/worklog.md",
     "locks/claude.lock.json",
-    "reviews/0004-m0-ui-bootstrap-claude.md",
-    "reviews/0006-m0-ui-bootstrap-claude.md",
-    "reviews/0008-node-types-claude.md",
-    "docs/worklog.md"
+    "reviews/0011-worklog-claude.md"
   ],
-  "createdAt": "2026-12-27T15:00:00Z",
-  "expiresAt": "2026-12-28T15:00:00Z"
+  "createdAt": "2026-12-28T00:30:00Z",
+  "expiresAt": "2026-12-29T00:30:00Z"
 }

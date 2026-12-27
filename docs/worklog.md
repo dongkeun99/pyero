@@ -15,7 +15,7 @@
 
 ---
 
-## 2026-12-27 (일) — 프로젝트 셋업 · 저장소 생성 · 최초 푸시
+## 2026-12-27 (일) — 프로젝트 셋업 · 저장소 생성 · 최초 푸시 · 공개 배포
 
 ### 한 일
 
@@ -61,6 +61,43 @@
   - `타입검사` ✓ / `core/content/UI 테스트` ✓ / `replay golden` ✓
 - GitHub Pages 설정 완료: `build_type: workflow`, source `main`, `https://dongkeun99.github.io/pyero/`. **아직 배포 안 됨** (`status: null`)
 
+**— 00:00 업데이트: UI 부트스트랩 라운드 완료, 공개 배포 성공**
+
+**`m0-ui-bootstrap` 라운드 (R-4 대칭 게이트 3단계 수행)**
+- `0004-claude`(자기검토, **조건부 통과**) → `0005-codex`(교차검토, **조건부 통과**) → `0006-claude`(재검토, **조건부 통과**)
+- **세 판정 모두 '조건부 통과'다.** 0006이 조건부인 이유는 F-C8(타입 shim)이었고, 그건 `0007`~`0009` **별도 게이트**에서 해소됐다. 별도 게이트의 해소가 0006의 형식상 판정을 자동으로 '통과'로 바꾸지는 않는다
+- Codex 필수 수정 3건 반영: 빌드 식별자 토큰 미적용 / 대비 WCAG AA 미달 / 터치 영역 20.5px
+- 대비는 Codex 보고를 믿지 않고 **WCAG 상대 휘도 공식을 직접 구현해 재계산**했다. 흰 글자 on `--rust`가 `3.70:1`로 Codex 수치와 정확히 일치했다. 수정 후 전 조합이 양 테마에서 4.5:1 이상 (최저: 라이트 `--warn` 4.61, 다크 `--coolant` on `--panel` 4.66)
+- 신규 `tests/ui/color-tokens.test.ts` — Codex 권고(0005 F-6)대로 "범용 CSS 검사"가 아니라 **색 토큰 계약 검사**로 한정
+
+**`node-types-contract` 라운드**
+- `0007-codex`(자기검토) → `0008-claude`(교차검토, **통과**) → `0009-codex`(재검토, **통과**)
+- 발단은 `npm test` 23/23 통과인데 `npx tsc --noEmit`이 **종료 2**였던 것. 손으로 쓴 `tests/core/node-shim.d.ts`에 `node:fs`와 `assert.ok`가 없었다
+- 단순 누락이 아니라 구조 문제였다. shim이 Codex 소유 경로에 있으면서 **프로젝트 전역 타입을 지배**해, Claude가 자기 소유 테스트에서 새 Node API를 쓸 때마다 교차 요청이 필요했다. `reviews/0002` C2 원칙("한쪽의 일상 작업이 다른 쪽 소유 파일 변경을 유발하면 계약 위반")에 어긋난다
+- Codex가 `@types/node@24.19.5` 도입 + shim 삭제를 선택. **런타임 의존성은 0 유지** (타입 전용 패키지)
+
+**커밋·푸시 (R-6, actor별 분리)**
+- `3f556ee feat(ui): add title screen, theme tokens, and color contract tests` — `Agent: claude`, 10경로
+- `c9c8579 build: adopt @types/node, add build id token, fix CSS reference scan` — `Agent: codex`, 14경로
+- 커밋별 소유권 강제 검사 각각 종료 0
+
+**CI 전 단계 초록불 (run 52125083583, 16초)**
+`소유권 정책 감사`(**43경로**) / `커밋별 소유권 강제`(24경로) / `타입검사` / `테스트 23` / `replay golden` / `빌드` / `정적 smoke test` 전부 통과.
+
+> 로컬에서 같은 명령이 44경로로 나온다. `--all`은 `git ls-files --cached --others`라 **미추적 파일까지 센다.** CI는 커밋된 트리만 보므로 43이다(커밋 `c9c8579` 트리 = 43파일). 기록에는 CI 로그 값을 적는다.
+
+**공개 배포 성공 (run 52125143684)**
+- https://dongkeun99.github.io/pyero/ **HTTP 200**, 2202 bytes, 0.39s
+- **빌드 식별자가 커밋 SHA와 일치**: `c9c8579410343bf147c1be9352e04e57584d62d0+content-m0-bootstrap` = 로컬 HEAD. §6.1 계약이 CI→배포 끝단까지 검증됐다
+- 미치환 `{{PYERO_*}}` 토큰 0개
+- 자산 2개 모두 서브경로에서 HTTP 200. **배포본 전송량 13,563 bytes** (1MB 예산의 1.3%) — CI·배포 smoke 로그와 실제 응답 합계(2,202 + 6,598 + 4,763)가 모두 일치한다
+  - 로컬 빌드는 13,505 bytes다. 빌드 식별자가 `dev`라 HTML이 58바이트 짧다. **로컬 수치를 배포 수치로 적지 않는다**
+- 브라우저 실측: 타이틀 화면 정상 렌더, 콘솔 오류 없음
+
+**배포 전 서브경로 검증 (§6.2)**
+로컬 정적 서버를 **GitHub Pages와 동일한 `/pyero/` 서브경로**로 띄워 `index.html`·해시 CSS·해시 JS가 전부 HTTP 200인 것을 push 전에 확인했다. 경로 대소문자는 `scripts/smoke.mjs`가 검사한다.
+
+
 ### 막힌 곳 / 에러
 
 **1. `gh auth login --web`가 Claude Code 세션 안에서 실패 — 해결됨**
@@ -92,14 +129,15 @@
 - Claude가 F-C2를 재현하려고 Codex 소유인 `locks/codex.lock.json`의 `expiresAt`을 직접 수정했다가 원복했다.
 - 설계된 `--test-lock-file` 훅을 썼어야 했다. 이후 락 재현은 픽스처로만 한다.
 
-**8. CI 빌드 단계 실패 — 예상된 것, 미해결**
+**8. CI 빌드 단계 실패 — 해소됨 (run 52125083583 초록불)**
 - run 52121764717, 단계 `빌드`, 종료 1
 - 로그: `빌드 준비가 끝나지 않았다. Claude 소유 파일을 추가한 뒤 다시 실행하라: src/ui/main.ts, index.html`
 - `reviews/0003`이 예고한 그대로다. Claude 소유 입력이 들어오면 해소된다.
-- **여파:** `Deploy GitHub Pages`가 `workflow_run` 트리거라 CI 실패로 **skipped**. 공개 URL은 아직 뜨지 않는다.
+- **당시 여파:** `Deploy GitHub Pages`가 `workflow_run` 트리거라 CI 실패로 **skipped**(run 52121811831)되어 공개 URL이 뜨지 않았다.
+- **현재:** run 52125083583 통과 → 배포 run 52125143684 성공. 공개 URL은 HTTP 200이다.
 
-**9. Actions deprecation 경고**
-- `actions/checkout@v4`, `actions/setup-node@v4`가 Node 20 타깃이라 Node 24로 강제 실행 중. 지금은 경고지만 `@v5`로 올려야 한다. Codex 소유(`.github/**`).
+**9. Actions deprecation 경고 — 부분 해소**
+- `actions/checkout@v4`, `actions/setup-node@v4`가 Node 20 타깃이라 Node 24로 강제 실행 중. `@v5`로 올렸다(커밋 `c9c8579`). 다만 배포 run 52125143684 에서 `configure-pages@v5`·`deploy-pages@v4`·`upload-artifact@v4` 가 여전히 Node 20 타깃이라는 경고가 남아 있다. 다음 할 일 7번.
 
 **10. §6.4 공개 게이트 — 부분 수행, 상표 항목만 미해결**
 
@@ -114,51 +152,74 @@
 
 ### 다음 할 일
 
-**진행 중인 라운드 2개** (2026-12-27 23:45 기준 — 락 선언 상태)
+> 아래 1~5는 이전 판(23:45)의 1~5였고 **전부 처리되어 내려갔다.** 처리 결과는 `### 한 일`의 00:00 업데이트 참고.
+> 남은 것만 다시 번호를 매긴다.
 
-| actor | taskId | 선언 경로 |
-|---|---|---|
-| claude | `m0-ui-bootstrap-rereview` | `index.html`, `styles/base.css`, `src/ui/main.ts`, `tests/ui/color-tokens.test.ts`, `reviews/0004-m0-ui-bootstrap-claude.md` |
-| codex | `node-types-contract` | `package.json`, `package-lock.json`, `tests/core/node-shim.d.ts`, `reviews/0007-node-types-codex.md` |
+**1. M0 수직 슬라이스 — 다음 세션의 본 작업 (§7)**
 
-미커밋 리뷰 파일: `0004-claude`, `0005-codex`, `0006-claude`, `0007-codex`.
+**기능이 아니라 재현 하네스가 먼저다.** `시드 + 초기 덱 + 입력 로그 → canonical 해시 + effect trace`를 세우고, **공격 카드 1장 + 적 1종으로 전투를 관통시킨 뒤** 카드 18장 / 적 4종 / 유물 3종 / 6노드 맵으로 늘린다.
 
-**1. CI 초록불 만들기 — 최우선**
-`src/ui/main.ts` + 템플릿 `index.html`이 들어가면 `빌드`·`정적 smoke test` 단계가 풀린다. 지금 `m0-ui-bootstrap` 라운드가 정확히 그 작업이다. §4 게이트 3단계를 통과한 뒤 커밋·푸시하고 **run 결과를 이 파일에 적는다.** 실패하면 원인도 적는다 — 그게 다음 라운드의 교훈이 된다.
+> ⚠️ `npm run replay:golden`은 지금 **실제 golden이 없어 공허하게 통과한다** (`reviews/0003` §3). 이 하네스가 생기기 전까지 그 초록불은 아무것도 보증하지 않는다. 초록불을 안전으로 착각하지 말 것.
 
-**2. Pages 첫 배포 확인**
-CI가 통과하면 `Deploy GitHub Pages`가 `workflow_run`으로 돌고 `https://dongkeun99.github.io/pyero/`가 뜬다.
-- `gh api repos/dongkeun99/pyero/pages` 의 `status`가 `null`에서 바뀌는지 확인
-- §6.2 실측 항목을 이때 함께 본다: **서브경로(`/pyero/`)에서 모든 URL이 동작하는지**(절대경로 `/assets/...` 금지), **정적 파일 경로 대소문자**(Windows 로컬은 통과하고 Pages에서 깨지는 사고 방지)
+가장 버그가 숨기 좋은 곳은 §5.3이 지적한 **phase 경계의 중첩 trigger 해결 순서**다. 콘텐츠 설계에서 이 연쇄를 **의도적으로 만들어** fixture로 강제 노출시킨다.
 
-**3. 사후 secret scan (§6.4) — 이력이 2커밋뿐인 지금이 가장 싸다**
 ```
-git log -p --all | grep -nEi "(api[_-]?key|secret|token|password|BEGIN .*PRIVATE KEY)"
-gh api -X PUT repos/dongkeun99/pyero/vulnerability-alerts
+턴 종료
+  → 누출 피해로 누출 군체 사망
+    → 사망 트리거: 남은 누출 ×2 를 플레이어에게
+    → 잔류 회로(유물): 카드 1장 드로우
+  → 과열 코어(유물): 자신에게 과열 1
+  → 과열 >= 6 판정: 피해 + 과열 0 으로 초기화
 ```
-GitHub Settings → Code security 에서 **secret scanning**과 **push protection**을 켠다. 공개 저장소는 무료다.
 
-**4. 상표 KIPRIS 수동 조회**
-`폐로` / `廃爐` / `PYERO`를 **9류(소프트웨어)·41류(게임 서비스)** 기준으로 http://www.kipris.or.kr 에서 직접 조회. JS 기반이라 자동 조회가 안 된다. 공개 push는 이미 나갔으므로 더 미룰 이유가 없다. 1차 웹 검색 결과는 아래 `메모 / 결정` 참고.
+확인할 것: 사망 확정 뒤 누출이 한 번 더 감소하지 않는가 / 드로우로 draw pile이 비면 discard를 **정확히 한 번** 섞는가 / 사망 트리거 피해로 플레이어가 죽으면 이후 트리거가 실행되지 않는가 / 과열 초기화가 지정 phase당 정확히 한 번인가 / 같은 시드에서 동일 effect trace인가.
 
-**5. Actions 버전 올리기**
-`actions/checkout@v4` → `@v5`, `actions/setup-node@v4` → `@v5`. Node 20 deprecation 경고 해소. Codex 소유(`.github/**`)이므로 Codex에게 요청한다.
+**착수 순서 — 이 순서를 지킨다 (Codex `0010` F-6 반영)**
 
-**6. `CLAUDE.md` §9.3에 `Co-Authored-By` 명시**
-실제 커밋 2개에는 `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`가 들어갔는데 §9.3 규약에는 없다. **SSOT와 실태가 어긋난 상태다.** §3이 "표와 JSON이 어긋나면 그 사실 자체를 결함으로 처리한다"고 정한 것과 같은 성격이다. 규칙 변경이므로 §4 게이트 대상.
+전체 콘텐츠 설계를 통째로 먼저 올리면 스키마가 없는 상태에서 구체 선언이 굳어버린다. 반대로 콘텐츠 요구 없이 스키마를 정하면 Codex가 의미 입력을 못 얻는다. 셋으로 나눈다.
 
-**7. R-2에 세션 단일성 조항 검토**
-오늘 두 Claude 세션이 같은 저장소에 동시 작업한 사고가 있었다. 아래 `메모 / 결정` 참고. 규칙 변경이므로 §4 게이트 대상.
+1. **Claude: 스키마 비종속 '기계 요구 / use-case 표'** — 구체 선언이 아니라 엔진이 지원해야 할 요구만. 최소한 각 효과의 trigger/phase, target 집합, 수치 연산, 중첩·상한·감소 시점, zone 이동, RNG stream 필요 여부, 적 intent 선택·고정 시점, 사망 후 취소 규칙, 카드 강화 delta, 그리고 **예시 command log와 기대 effect trace 순서**
+2. **Codex: `docs/contracts.md` effect primitive 스키마 + core 타입·effect queue 계약 + 최소 replay harness** — 게이트 거침
+3. **Claude: 그 계약에 맞춘 선언형 콘텐츠 전체** (카드 18장 / 적 4종 / 유물 3종 / 맵 6노드)
 
-**8. M0 수직 슬라이스 — §7**
-**기능이 아니라 재현 하네스가 먼저다.** `시드 + 초기 덱 + 입력 로그 → canonical 해시 + effect trace`를 세우고, **공격 카드 1장 + 적 1종으로 전투를 관통시킨 뒤** 18장 / 4종 / 유물 3종 / 6노드 맵으로 늘린다.
+**선행조건:** 1번 산출물을 올릴 `docs/design/**`은 현재 소유자 미지정이라 `unmatched.policy: "deny"`에 걸린다. `config/ownership.json`**과** `CLAUDE.md` §3 소유권 표 **양쪽에** 등록해야 하며(§3이 둘의 불일치를 결함으로 규정한다), 이 등록 자체가 §4 게이트 대상이다.
 
-> ⚠️ `npm run replay:golden`은 지금 **실제 golden이 없어 공허하게 통과한다** (`reviews/0003` §3: "현재 이름 필터 하네스 통과(실제 golden 없음)"). 이 하네스가 실제로 생기기 전까지 그 초록불은 아무것도 보증하지 않는다. 초록불을 안전으로 착각하지 말 것.
+**2. `CLAUDE.md` §9.3에 `Co-Authored-By` 명시**
 
-가장 버그가 숨기 좋은 곳은 §5.3이 지적한 **phase 경계의 중첩 trigger 해결 순서**다 (턴 종료 독 피해로 적 사망 → 사망 유물이 드로우 → 드로우 상태이상이 다시 피해). 개별 기능이 전부 통과해도 조합에서 실패하므로 effect trace와 상호작용 fixture를 먼저 깔아둔다.
+실제 커밋 4개 전부에 `Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>`가 들어갔는데 §9.3 규약에는 `Agent:` / `Reviewed-By-Agent:`만 있다. **SSOT와 실태가 어긋난 상태다.** §3이 "표와 JSON이 어긋나면 그 사실 자체를 결함으로 처리한다"고 정한 것과 같은 성격. 규칙 변경이므로 §4 게이트 대상.
 
-**9. 오너 직접 플레이 판정 (§6.3) — M0 완료 조건**
-자동 테스트는 정확성만 보증하고 **재미는 보증하지 않는다.** 오너가 직접 3판 이상 플레이해 선택의 명확성·긴장·반복 피로를 판정한다. 이건 에이전트가 대신할 수 없다.
+**3. R-2에 세션 단일성 조항 추가**
+
+오늘 Claude 세션 2개가 같은 저장소에 동시 작업했고 **같은 Codex 소유 파일에 `codex exec`를 2회 걸었다.** 결과는 일관됐지만(검증으로 확인) 규칙이 막은 게 아니라 운이 좋았다.
+
+Codex가 `reviews/0005` F-7에서 방향에 동의하며 단서를 달았다. **기존 락 파일에 sessionId만 추가하는 것은 덮어쓰기 경쟁(TOCTOU)을 못 막으므로 불충분하다.** 추적되는 actor 락과 **분리된 runtime writer lease**를 원자적 exclusive-create(`wx`)로 획득하는 wrapper가 필요하다. lease에 `sessionId`, PID/host, 생성·heartbeat·만료 시각을 넣고 정상 종료 시 해제, stale 회수는 로그를 남긴다.
+
+규칙 추가(Claude 소유)와 lease 검사기(Codex 소유)를 **별도 게이트**로 진행한다.
+
+**4. 상표 KIPRIS 수동 조회 (§6.4-4) — 사람만 할 수 있음**
+
+`폐로` / `廃爐` / `PYERO`를 **9류(소프트웨어)·41류(게임 서비스)** 기준으로 http://www.kipris.or.kr 에서 직접 조회. JS 기반이라 자동 조회가 안 된다. 1차 웹 검색 결과는 아래 `메모 / 결정` 참고. 저장소 내용이 아직 적어 이름 변경 비용이 낮은 지금이 적기다.
+
+**5. GitHub 보안 기능 켜기 (§6.4 보강)**
+
+`git grep` 기반 스캔은 push 전마다 수행하고 있으나 저장소 차원의 상시 보호는 아직 없다.
+- Settings → Code security 에서 **secret scanning**과 **push protection** 활성화. 공개 저장소는 무료다
+- `gh api -X PUT repos/dongkeun99/pyero/vulnerability-alerts`
+
+**6. 세로 모바일 폭 실측 (§6.3) — 미검증 상태**
+
+Chrome이 Windows 최소 창 너비 783px 아래로 리사이즈를 거부해 390px 폭을 실측하지 못했다. 레이아웃은 단일 컬럼 + `max-width: 44rem` + `flex-wrap`이라 동작할 것으로 보이나 **추정이므로 통과 처리하지 않았다.** 실제 기기나 다른 수단이 필요하다. M0 완료 조건(§6.3)이다.
+
+**7. 배포 워크플로의 남은 Node 20 deprecation**
+
+`actions/checkout`·`setup-node`는 `@v5`로 올렸으나, 배포 run 52125143684에서 `actions/configure-pages@v5`, `actions/deploy-pages@v4`, `actions/upload-artifact@v4`가 여전히 Node 20 타깃이라는 경고가 남았다. 지금은 경고일 뿐이다. Codex 소유(`.github/**`).
+
+> ⚠️ **수정 대상을 잘못 고르기 쉽다.** 워크플로가 직접 쓰는 것은 `actions/upload-pages-artifact@v3`이고, 경고에 뜬 `actions/upload-artifact@v4`는 **그 composite action 내부 호출**이다. 우리 워크플로에서 직접 올릴 수 있는 것은 `upload-pages-artifact`와 `deploy-pages`뿐이다. (Codex `0010` F-7)
+
+**8. 오너 직접 플레이 판정 (§6.3) — M0 완료 조건**
+
+자동 테스트는 정확성만 보증하고 **재미는 보증하지 않는다.** 오너가 직접 3판 이상 플레이해 선택의 명확성·긴장·반복 피로를 판정한다. 에이전트가 대신할 수 없다.
+
 
 ### 메모 / 결정
 
