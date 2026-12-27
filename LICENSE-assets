@@ -1,0 +1,56 @@
+# 에셋 라이선스 — CC BY 4.0
+
+이 저장소의 **게임 에셋**은 Creative Commons Attribution 4.0 International
+(CC BY 4.0) 라이선스로 배포된다.
+
+Copyright (c) 2026 dongkeun
+
+## 적용 범위
+
+CC BY 4.0 이 적용되는 것:
+
+- 카드·유물·적의 이름과 설명 문구
+- 게임 내 서사 텍스트, UI 문구
+- 이미지, 아이콘, 폰트(자체 제작분), 사운드 등 창작 에셋
+
+경로 기준: `src/content/**`, `public/**`, `styles/**` 에 포함된 창작물.
+
+**소스 코드는 CC BY 4.0 이 아니라 MIT 를 따른다** (`LICENSE` 참조).
+`src/content/**` 안의 TypeScript 구조·타입·코드는 MIT, 그 안에 담긴 문구와
+수치 설계 같은 창작 표현은 CC BY 4.0 으로 본다.
+
+## 요약 (법적 효력 없는 안내)
+
+허용:
+
+- 복제·배포·전시·공연
+- 리믹스·변형·2차적 저작물 작성
+- 상업적 이용 포함
+
+조건:
+
+- **출처 표시(Attribution)** — 원저작자, 저작권 표시, 라이선스 링크를 명시하고,
+  변경한 경우 변경 사실을 밝혀야 한다.
+- 추가 제약을 부과하는 법적 조항이나 기술적 조치를 적용할 수 없다.
+
+## 출처 표시 예시
+
+```
+"폐로 (廃爐)" 에셋 — © 2026 dongkeun, CC BY 4.0 (변경됨)
+https://creativecommons.org/licenses/by/4.0/
+```
+
+## 정본
+
+이 파일은 요약이며 법적 정본이 아니다. 전문은 다음을 따른다.
+
+- 요약본: https://creativecommons.org/licenses/by/4.0/
+- 법적 전문: https://creativecommons.org/licenses/by/4.0/legalcode
+
+## 제3자 에셋
+
+제3자 에셋을 포함하게 되면 이 절에 항목별로 출처·라이선스·변경 여부를
+기재한다. 라이선스가 불명확한 에셋은 저장소에 포함하지 않는다
+(CLAUDE.md §6.4 공개 게이트).
+
+현재 제3자 에셋: 없음.

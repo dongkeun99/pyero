@@ -1,0 +1,17 @@
+{
+  "actor": "claude",
+  "taskId": "m0-initial-commit",
+  "paths": [
+    "CLAUDE.md",
+    "AGENTS.md",
+    "README.md",
+    "LICENSE",
+    "LICENSE-assets",
+    "config/ownership.json",
+    "locks/claude.lock.json",
+    "reviews/0002-m0-toolchain-scaffold-claude.md",
+    "docs/worklog.md"
+  ],
+  "createdAt": "2026-12-27T14:20:00Z",
+  "expiresAt": "2026-12-28T14:20:00Z"
+}

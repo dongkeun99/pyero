@@ -1,0 +1,89 @@
+{
+  "$comment": "기계가독 소유권 정책. CLAUDE.md §3의 표가 사람가독 사본이고 이 파일이 원본이다. 둘이 어긋나면 이 파일이 우선하며, 어긋난 사실 자체를 결함으로 처리한다. 소유자: Claude. 검사기 scripts/check-ownership.mjs 소유자: Codex (정책과 검사기를 분리해 상호 견제).",
+  "version": 1,
+  "actors": ["claude", "codex"],
+
+  "matching": {
+    "$comment": "rules는 순서가 있고 FIRST MATCH WINS 이다. 구체적인 규칙을 위에, 일반 규칙을 아래에 둔다.",
+    "strategy": "first-match-wins",
+    "syntax": {
+      "*": "슬래시를 제외한 임의 문자열",
+      "**": "슬래시를 포함한 임의 문자열",
+      "dir/**": "해당 디렉터리 하위 전체 (재귀)"
+    },
+    "pathSeparator": "/",
+    "caseSensitive": true
+  },
+
+  "ignored": [
+    ".git/**",
+    "node_modules/**",
+    "dist/**",
+    "*.log"
+  ],
+
+  "unmatched": {
+    "$comment": "소유자가 정해지지 않은 새 경로는 통과시키지 않는다. 먼저 이 파일에 소유자를 추가해야 한다.",
+    "policy": "deny",
+    "message": "소유자가 지정되지 않은 경로다. config/ownership.json 에 소유자를 먼저 추가하라 (CLAUDE.md §3 동반 갱신)."
+  },
+
+  "rules": [
+    { "pattern": "reviews/*-codex.md", "owner": "codex", "note": "리뷰 파일은 파일명에 박힌 작성자가 소유" },
+    { "pattern": "reviews/*-claude.md", "owner": "claude", "note": "리뷰 파일은 파일명에 박힌 작성자가 소유" },
+    { "pattern": "locks/codex.lock.json", "owner": "codex" },
+    { "pattern": "locks/claude.lock.json", "owner": "claude" },
+
+    { "pattern": "src/core/**", "owner": "codex", "note": "결정론 엔진" },
+    { "pattern": "src/content/**", "owner": "claude", "note": "카드·적·유물·한국어 문구" },
+    { "pattern": "src/ui/**", "owner": "claude" },
+
+    { "pattern": "tests/core/**", "owner": "codex" },
+    { "pattern": "tests/replay/**", "owner": "codex" },
+    { "pattern": "tests/_fixtures/**", "owner": "codex", "note": "계약 픽스처. Claude는 읽기 전용" },
+    { "pattern": "tests/content/**", "owner": "claude" },
+    { "pattern": "tests/ui/**", "owner": "claude" },
+
+    { "pattern": "scripts/**", "owner": "codex" },
+    { "pattern": ".github/**", "owner": "codex" },
+    { "pattern": "package.json", "owner": "codex" },
+    { "pattern": "package-lock.json", "owner": "codex" },
+    { "pattern": "tsconfig.json", "owner": "codex" },
+    { "pattern": ".gitignore", "owner": "codex" },
+    { "pattern": ".nvmrc", "owner": "codex" },
+    { "pattern": "docs/contracts.md", "owner": "codex", "note": "콘텐츠가 따라야 할 기계적 스키마" },
+
+    { "pattern": "index.html", "owner": "claude", "note": "빌드가 자산 경로를 주입하는 템플릿. 빌드는 이 원본을 수정하지 않고 dist/index.html 을 생성한다" },
+    { "pattern": "styles/**", "owner": "claude" },
+    { "pattern": "public/**", "owner": "claude", "note": "빌드가 그대로 복사. 에셋 추가가 빌드 스크립트 수정을 유발하면 계약 위반" },
+    { "pattern": "docs/user/**", "owner": "claude" },
+    { "pattern": "docs/worklog.md", "owner": "claude", "note": "작업 일지. 오너와 Claude가 함께 쓴다. Codex는 읽기 전용" },
+    { "pattern": "CLAUDE.md", "owner": "claude", "note": "규칙 SSOT" },
+    { "pattern": "AGENTS.md", "owner": "claude", "note": "SSOT 포인터" },
+    { "pattern": "README.md", "owner": "claude" },
+    { "pattern": "LICENSE", "owner": "claude" },
+    { "pattern": "LICENSE-assets", "owner": "claude" },
+    { "pattern": "config/ownership.json", "owner": "claude", "note": "이 파일 자체" }
+  ],
+
+  "locks": {
+    "$comment": "작업 시작 전 자기 락에 변경 예정 경로를 선언한다. 검사기는 현재 actor의 변경 경로가 상대 actor 락의 경로와 교집합을 가지면 실패시킨다 (CLAUDE.md R-2).",
+    "path": "locks/{actor}.lock.json",
+    "schema": {
+      "actor": "claude | codex",
+      "taskId": "짧은 식별자 (예: m0-replay-harness)",
+      "paths": ["변경 예정 경로 또는 디렉터리 prefix 배열"],
+      "createdAt": "ISO 8601",
+      "expiresAt": "ISO 8601"
+    },
+    "expiryPolicy": {
+      "$comment": "만료된 락은 경고 후 '해제된 것으로 간주'한다. 차단하지 않는다. 만료는 '이 선언이 더 이상 유효하지 않다'는 뜻이지 '저장소를 잠근다'는 뜻이 아니다. 락은 +24h로 반드시 만료되므로 차단 의미론은 하루 뒤 양쪽 에이전트를 교착시킨다 (reviews/0002 F-C2, Codex 동의).",
+      "onExpired": "warn-and-ignore"
+    },
+    "scope": {
+      "$comment": "락 교집합 검사는 '지금 변경하려는 집합'에만 적용한다. --all 은 정책 커버리지 감사이므로 락을 보지 않는다. 커밋된 락과 전체 파일을 교집합하면 CI가 구조적으로 항상 실패한다 (reviews/0002 F-C1).",
+      "appliesTo": ["staged", "files", "commit", "range"],
+      "excludedFrom": ["all"]
+    }
+  }
+}
