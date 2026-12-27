@@ -1,0 +1,21 @@
+{
+  "actor": "codex",
+  "taskId": "m0-toolchain-scaffold-rereview",
+  "paths": [
+    "locks/codex.lock.json",
+    "package.json",
+    "scripts/check-ownership.mjs",
+    "scripts/build.mjs",
+    "scripts/verify.mjs",
+    "tests/core/check-ownership.test.ts",
+    "tests/_fixtures/ownership/claude-expired-conflict.lock.json",
+    "tests/_fixtures/ownership/commit-codex.txt",
+    "tests/_fixtures/ownership/commit-missing-agent.txt",
+    "tests/_fixtures/ownership/commit-invalid-agent.txt",
+    ".github/workflows/ci.yml",
+    "docs/contracts.md",
+    "reviews/0003-m0-toolchain-scaffold-codex.md"
+  ],
+  "createdAt": "2026-12-27T13:58:41.8813239Z",
+  "expiresAt": "2026-12-28T13:58:41.8813239Z"
+}

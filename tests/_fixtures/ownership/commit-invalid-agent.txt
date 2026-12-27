@@ -1,0 +1,3 @@
+Test commit with an invalid agent trailer
+
+Agent: robot

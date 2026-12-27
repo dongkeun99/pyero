@@ -1,0 +1,7 @@
+{
+  "actor": "claude",
+  "taskId": "ownership-test-expired",
+  "paths": ["scripts/build.mjs"],
+  "createdAt": "2000-01-01T00:00:00.000Z",
+  "expiresAt": "2000-01-02T00:00:00.000Z"
+}

@@ -1,0 +1,22 @@
+{
+  "name": "pyero",
+  "version": "0.0.0",
+  "private": false,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"tests/**/*.test.ts\"",
+    "typecheck": "tsc --noEmit",
+    "check:ownership": "node scripts/check-ownership.mjs",
+    "replay:golden": "node --test --test-name-pattern=\"replay golden\" \"tests/**/*.test.ts\"",
+    "build": "node scripts/build.mjs",
+    "smoke": "node scripts/smoke.mjs",
+    "verify": "node scripts/verify.mjs"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

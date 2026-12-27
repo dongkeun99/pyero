@@ -1,0 +1,3 @@
+Test commit without an agent trailer
+
+Reviewed-By-Agent: claude
