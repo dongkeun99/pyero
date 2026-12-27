@@ -4,12 +4,13 @@
 
 ## HTML 템플릿
 
-Claude 소유 `index.html`은 다음 두 토큰을 각각 한 번 이상 포함해야 한다.
+Claude 소유 `index.html`은 다음 세 토큰을 각각 한 번 이상 포함해야 한다.
 
 - `{{PYERO_SCRIPT}}`: 고정 엔트리에서 생성된 해시 JavaScript의 상대 URL로 치환된다. `<script type="module" src="{{PYERO_SCRIPT}}"></script>`처럼 사용한다.
 - `{{PYERO_STYLES}}`: `styles/**/*.css`를 경로순으로 결합한 해시 CSS의 상대 URL로 치환된다. `<link rel="stylesheet" href="{{PYERO_STYLES}}">`처럼 사용한다.
+- `{{PYERO_BUILD_ID}}`: 화면과 오류 로그에 표시할 빌드 식별자로 치환된다. `<meta name="pyero-build" content="{{PYERO_BUILD_ID}}">`처럼 사용한다. 빌드는 `PYERO_BUILD_ID` 환경변수를 사용하며, 로컬에서 변수가 없을 때만 `dev`를 주입한다. 값은 HTML 속성에 안전한 1~128자의 영문자·숫자·`. _ : + -`로 제한한다. CI는 git을 다시 조회하지 않고 워크플로가 알고 있는 전체 커밋 SHA와 콘텐츠 버전을 `<sha>+content-<version>` 형식으로 넘긴다. 현재 초기 콘텐츠 버전은 `m0-bootstrap`이다. Artifact 빌드도 동일 커밋·동일 콘텐츠라면 같은 값을 넘겨야 한다.
 
-빌드는 템플릿 원본을 수정하지 않고 `dist/index.html`만 생성한다. 토큰이 없거나 고정 엔트리가 없으면 안내와 함께 실패한다. 생성되는 모든 내부 URL은 `./` 또는 파일 기준 상대경로이며 저장소 서브경로 `/pyero/`에서도 동작해야 한다.
+빌드는 템플릿 원본을 수정하지 않고 `dist/index.html`만 생성한다. 필수 토큰이 없거나 고정 엔트리가 없으면 안내와 함께 실패하며, `{{PYERO_*}}` 형태의 미치환 토큰이 남아도 산출물을 쓰기 전에 실패한다. 생성되는 모든 내부 URL은 `./` 또는 파일 기준 상대경로이며 저장소 서브경로 `/pyero/`에서도 동작해야 한다.
 
 ## 파일 수집과 복사
 

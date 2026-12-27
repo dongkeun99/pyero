@@ -11,6 +11,13 @@ const templatePath = resolve(root, "index.html");
 const publicRoot = resolve(root, "public");
 const scriptToken = "{{PYERO_SCRIPT}}";
 const stylesToken = "{{PYERO_STYLES}}";
+const buildIdToken = "{{PYERO_BUILD_ID}}";
+const buildId = process.env["PYERO_BUILD_ID"]?.trim() || "dev";
+
+if (buildId.length > 128 || !/^[a-z\d._:+-]+$/iu.test(buildId)) {
+  console.error("PYERO_BUILD_ID는 1~128자의 영문자, 숫자, 점, 밑줄, 콜론, 더하기, 빼기만 허용한다.");
+  process.exit(1);
+}
 
 async function exists(path) {
   try {
@@ -72,7 +79,7 @@ if (!await exists(entrySource) || !await exists(templatePath)) {
 }
 
 const template = await readFile(templatePath, "utf8");
-for (const token of [scriptToken, stylesToken]) {
+for (const token of [scriptToken, stylesToken, buildIdToken]) {
   if (!template.includes(token)) {
     console.error(`index.html 템플릿에 필수 토큰 ${token}이 없다. docs/contracts.md 계약을 확인하라.`);
     process.exit(1);
@@ -140,7 +147,13 @@ if (entryOutput === undefined) {
 }
 const html = template
   .replaceAll(scriptToken, `./assets/js/${entryOutput}`)
-  .replaceAll(stylesToken, `./assets/${styleName}`);
+  .replaceAll(stylesToken, `./assets/${styleName}`)
+  .replaceAll(buildIdToken, buildId);
+const remainingToken = html.match(/\{\{PYERO_[A-Z\d_]+\}\}/u)?.[0];
+if (remainingToken !== undefined) {
+  console.error(`index.html 템플릿에 미치환 토큰 ${remainingToken}이 남았다.`);
+  process.exit(1);
+}
 await writeFile(resolve(outputRoot, "index.html"), html, "utf8");
 await rm(compiledRoot, { recursive: true, force: true });
 console.log(`빌드 완료: dist/index.html, JS ${javascriptFiles.length}개, CSS ${styleFiles.length}개`);

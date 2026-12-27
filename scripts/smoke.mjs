@@ -1,5 +1,6 @@
 import { lstat, readFile, readdir } from "node:fs/promises";
 import { dirname, extname, relative, resolve, sep } from "node:path";
+import { cssReferences } from "./css-references.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const dist = resolve(root, "dist");
@@ -36,8 +37,7 @@ function references(content, extension) {
       }
     }
   } else if (extension === ".css") {
-    for (const match of content.matchAll(/url\(\s*["']?([^"')]+)["']?\s*\)/giu)) found.push(match[1]);
-    for (const match of content.matchAll(/@import\s+["']([^"']+)["']/giu)) found.push(match[1]);
+    found.push(...cssReferences(content));
   } else if (extension === ".js") {
     for (const match of content.matchAll(/(?:from\s*|import\s*)["']([^"']+)["']/gu)) found.push(match[1]);
     for (const match of content.matchAll(/import\s*\(\s*["']([^"']+)["']\s*\)/gu)) found.push(match[1]);

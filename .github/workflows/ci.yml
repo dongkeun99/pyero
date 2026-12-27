@@ -13,10 +13,10 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -41,6 +41,8 @@ jobs:
       - name: replay golden
         run: npm run replay:golden
       - name: 빌드
+        env:
+          PYERO_BUILD_ID: ${{ github.sha }}+content-m0-bootstrap
         run: npm run build
       - name: 정적 smoke test
         run: npm run smoke

@@ -17,6 +17,7 @@
     "verify": "node scripts/verify.mjs"
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
     "typescript": "5.9.3"
   }
 }
