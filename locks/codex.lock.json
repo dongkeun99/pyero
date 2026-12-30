@@ -1,15 +1,10 @@
 {
     "actor":  "codex",
-    "taskId":  "m0-contracts-rereview",
+    "taskId":  "worklog-2a-2b-crossreview",
     "paths":  [
                   "locks/codex.lock.json",
-                  "docs/contracts.md",
-                  "src/core",
-                  "tests/core",
-                  "tests/replay",
-                  "tests/_fixtures",
-                  "reviews/0026-m0-contracts-codex.md"
+                  "reviews/0028-worklog-codex.md"
               ],
-    "createdAt":  "2026-12-30T06:39:44.7396320Z",
-    "expiresAt":  "2026-12-31T06:39:44.7396320Z"
+    "createdAt":  "2026-12-30T06:58:32.1944979Z",
+    "expiresAt":  "2026-12-31T06:58:32.1944979Z"
 }
