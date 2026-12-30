@@ -1,13 +1,10 @@
 {
-  "actor": "codex",
-  "taskId": "node-types-contract",
-  "paths": [
-    "locks/codex.lock.json",
-    "package.json",
-    "package-lock.json",
-    "tests/core/node-shim.d.ts",
-    "reviews/0007-node-types-codex.md"
-  ],
-  "createdAt": "2026-12-27T14:34:50.3078016Z",
-  "expiresAt": "2026-12-28T14:34:50.3078016Z"
+    "actor":  "codex",
+    "expiresAt":  "2026-12-31T04:45:19.7787499Z",
+    "paths":  [
+                  "reviews/0016-worklog-codex.md",
+                  "locks/codex.lock.json"
+              ],
+    "taskId":  "worklog-crossreview",
+    "createdAt":  "2026-12-30T04:45:19.7787499Z"
 }
