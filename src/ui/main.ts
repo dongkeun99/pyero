@@ -219,12 +219,19 @@ function render(): void {
   // (오너 2차 판정: "카드 클릭 시 최상단으로 이동"). 화면이 바뀌면 위에서 시작하는 게 맞다.
   const keep = view.screen === lastScreen;
   const offset = window.scrollY;
+  // 설명 패널은 통째로 다시 만들어지므로 **안쪽 스크롤도** 잃는다.
+  // 아래 항목을 읽으며 카드를 내면 맨 위로 튄다 (reviews/0049 F-4).
+  const guideScroll = host.querySelector(".guides")?.scrollTop ?? 0;
   const focusTarget = paint(host, view, live, leaving, warning, openGuides);
   lastScreen = view.screen;
   if (undoNote !== undefined) host.append(el("p", "screen-note", undoNote));
   if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));
   // 화면이 통째로 갈려 포커스가 body 로 떨어진다. 제목(대상 선택 중이면 첫 대상)으로 되돌린다.
   // preventScroll 로 **포커스는 옮기되 화면은 움직이지 않는다** — 둘은 별개다.
+  if (guideScroll > 0) {
+    const panel = host.querySelector(".guides");
+    if (panel !== null) panel.scrollTop = guideScroll;
+  }
   if (byKeyboard) {
     // 키보드: 브라우저가 포커스 대상을 **최소한으로** 끌어온다. 보이지 않는 포커스는 없느니만 못하다.
     focusTarget?.focus();

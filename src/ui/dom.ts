@@ -66,7 +66,10 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
       const itemKey = guide.key + ":" + item.key;
       row.open = open.has(itemKey);
       const label = el("summary", "guide-name");
-      label.append(el("span", "guide-word", item.name));
+      const word = el("span", "guide-word", item.name);
+      // 전력은 이름 **바로 오른쪽**에 작게 붙인다 (오너 4차 판정). 화살표는 줄 끝이다.
+      if (item.cost !== undefined) word.append(el("span", "guide-cost", item.cost + " 전력"));
+      label.append(word);
       label.append(chevron());
       row.append(label);
       row.append(el("p", "guide-text", item.text));
@@ -176,7 +179,7 @@ function topBar(view: View, handlers: Handlers, leaving: boolean, warning?: stri
   bar.setAttribute("aria-label", "화면 조작");
 
   if (handlers.onLeave !== undefined) {
-    const leave = el("button", "btn btn--quiet btn--small", leaving ? "정말 나간다" : "메인으로");
+    const leave = el("button", "btn btn--quiet btn--small", leaving ? "나가기" : "메인으로");
     leave.type = "button";
     leave.dataset["leave"] = leaving ? "confirm" : "ask";
     // 브라우저 confirm 은 쓰지 않는다 — 모달이 화면을 막고 보조기기 흐름을 끊는다.

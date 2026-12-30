@@ -187,15 +187,68 @@ test("모든 정의 ID 에 한국어 표시 문구가 있고 이름이 겹치지
   for (const id of Object.keys(intentText)) assert.ok(intentIds.has(id), "intent 고아 문구: " + id);
 });
 
-test("표시 문구에 수치가 박혀 있지 않다", () => {
-  // 문구에 숫자를 넣으면 밸런스 조정 때 선언과 어긋난다. 효과 수치는 엔진이 쥔다.
+test("카드 외 문구에는 수치가 박혀 있지 않다", () => {
+  // 문구에 숫자를 넣으면 밸런스 조정 때 선언과 어긋난다.
+  // **카드 설명만 예외**다 — 오너가 "피해 6을 준다" 처럼 문장 안에 수치를 요구했다(4차 판정).
+  // 그 대신 아래 시험이 선언과의 일치를 검사한다.
   const withDigits: string[] = [];
-  for (const [label, text] of [["카드", cardText], ["적", enemyText], ["유물", relicText], ["intent", intentText]] as const) {
+  for (const [label, text] of [["적", enemyText], ["유물", relicText], ["intent", intentText]] as const) {
     for (const [id, entry] of Object.entries(text)) {
-      if (/\d/.test(entry.name) || /\d/.test(entry.text)) withDigits.push(label + ":" + id);
+      if (/[0-9]/.test(entry.name) || /[0-9]/.test(entry.text)) withDigits.push(label + ":" + id);
     }
   }
   assert.deepEqual(withDigits, [], "문구에 숫자가 있다");
+  for (const [id, entry] of Object.entries(cardText)) {
+    assert.ok(!/[0-9]/.test(entry.name), "카드 이름에 숫자가 있다: " + id);
+  }
+});
+
+test("카드 설명이 효과를 하나도 빠뜨리지 않는다", () => {
+  // 숫자 집합만 보면 과열 1 을 통째로 지워도, 효과 설명을 전부 지워도 통과한다
+  // (reviews/0049 F-5). **효과마다** 수량과 종류를 따로 확인한다.
+  const KO: Record<number, string[]> = {
+    1: ["한"], 2: ["두"], 3: ["세"], 4: ["네"], 5: ["다섯"],
+  };
+  const KIND: Record<string, string> = { attack: "피해", barrier: "방벽", draw: "카드" };
+  const STATUS: Record<string, string> = {
+    leak: "누출", overheat: "과열", power: "출력", weak: "약화", vulnerable: "취약",
+  };
+
+  for (const card of cards) {
+    const entry = cardText[card.id];
+    assert.ok(entry !== undefined, card.id + ": 문구가 없다");
+    const text = entry.text;
+    for (const effect of card.effects) {
+      // 수량 — 숫자 또는 한글 수사
+      const forms = [String(effect.amount), ...(KO[effect.amount] ?? [])];
+      assert.ok(forms.some(form => text.includes(form)),
+        card.id + ": " + effect.kind + " " + effect.amount + " 수량이 설명에 없다 — " + text);
+      // 종류 — 피해·방벽·카드 또는 상태 이름
+      const word = effect.kind === "status" ? STATUS[effect.status] : KIND[effect.kind];
+      assert.ok(word !== undefined, card.id + ": 알 수 없는 효과 종류");
+      assert.ok(text.includes(word),
+        card.id + ": " + word + " 가 설명에 없다 — " + text);
+    }
+    // 설명에 나오는 숫자는 전부 선언에 있는 값이어야 한다.
+    const declared = new Set<number>([card.cost, ...card.effects.map(e => e.amount)]);
+    const found: string[] = text.match(/[0-9]+/g) ?? [];
+    for (const raw of found) {
+      assert.ok(declared.has(Number(raw)),
+        card.id + ": 설명의 " + raw + " 가 선언에 없다 — " + text);
+    }
+  }
+});
+
+test("소진 카드는 그 사실을 설명한다", () => {
+  // exhaust 는 효과 배열에 없어 위 시험이 잡지 못한다. 보상 선택을 바꾸는 성질이다.
+  for (const card of cards) {
+    if (card.exhaust !== true) continue;
+    const entry = cardText[card.id];
+    assert.ok(entry !== undefined, card.id + ": 문구가 없다");
+    const whole = entry.text + " " + (entry.flavor ?? "");
+    assert.ok(whole.includes("이번 전투"),
+      card.id + ": 소진 범위가 설명에 없다 — " + whole);
+  }
 });
 
 test("내보낸 콘텐츠는 함수 없는 순수 데이터다", () => {

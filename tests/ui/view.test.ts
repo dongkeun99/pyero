@@ -5,7 +5,7 @@ import { campaign } from "../../src/content/campaign.ts";
 import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { load, save } from "../../src/core/save.ts";
-import { brief, briefAll, buildView, describe, describeAll, listedActions, nextCommandId, undo, undoDepth, type Action, type UiState } from "../../src/ui/model.ts";
+import { aimedAll, brief, briefAll, buildView, describe, describeAll, listedActions, nextCommandId, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -634,13 +634,16 @@ test("보상 후보는 고르기 전에 설명 패널에서 읽을 수 있다", 
         for (const action of current.actions) {
           if (action.key === "skip") continue;
           checked++;
-          const item = cards.items.find(i => i.key === action.key);
+          const item: Guide["items"][number] | undefined = cards.items.find(i => i.key === action.key);
           assert.ok(item !== undefined,
             "seed " + seed + ": 보상 " + action.label + " 가 카드 설명에 없다");
           assert.ok(item.text.length > 10,
             "seed " + seed + ": " + action.label + " 설명이 너무 짧다 — " + item.text);
-          // 비용과 효과가 설명 안에 들어 있어야 고르기 전에 판단할 수 있다.
-          assert.ok(item.text.includes("전력"), action.label + ": 비용이 없다");
+          // 비용은 이름 오른쪽에 따로 붙는다 (오너 4차 판정). 본문이 아니라 cost 를 본다.
+          assert.ok(item.cost !== undefined && item.cost.length > 0,
+            action.label + ": 전력 비용이 없다");
+          const declared = campaign.cards.find(c => c.id === action.key);
+          assert.equal(item.cost, String(declared?.cost), action.label + ": 비용이 선언과 다르다");
         }
       }
       const action = current.actions[0];
@@ -683,11 +686,11 @@ test("용어 설명이 계약과 어긋나지 않는다", () => {
   // 틀린 설명은 없느니만 못하다 — 플레이어가 그걸 믿고 수를 둔다.
   // 계약(docs/contracts.md "상태와 방벽")이 못 박은 **판별 가능한 사실**만 검사한다.
   const must: Record<string, readonly string[]> = {
-    leak: ["방벽", "살아남은", "죽은"],       // 생존자만 감소, 사망 시 보존
-    overheat: ["6", "살아남으면", "방벽"],     // threshold, 생존 시에만 제거
+    leak: ["방벽", "생존한", "사망한"],        // 생존자만 감소, 사망 시 보존
+    overheat: ["6", "생존하면", "방벽"],       // threshold, 생존 시에만 제거
     power: ["1", "전투"],
-    weak: ["3/4"],
-    vulnerable: ["3/2"],
+    weak: ["75%로 감소"],                      // ×3/4 — "75% 감소"(=25% 잔존)와 다르다
+    vulnerable: ["150%로 증가"],               // ×3/2
   };
   for (const [key, needles] of Object.entries(must)) {
     const entry = statusText[key];
@@ -769,30 +772,6 @@ test("설명은 접어 두는 패널이지 호버 툴팁이 아니다", () => {
   assert.ok(cssBlocks(css, ".chev").includes("transform: rotate(45deg)"),
     "아래를 가리키는 화살표가 아니다");
   assert.ok(css.includes("guide-item[open]"), "열렸을 때 화살표가 뒤집히지 않는다");
-});
-
-test("설명 패널은 우측에 서고 좁은 화면에서는 본문 아래로 간다", () => {
-  const css = readFileSync("styles/base.css", "utf8");
-  assert.ok(cssBlocks(css, ".layout").includes("display: flex"), "좌우 배치가 없다");
-  assert.ok(cssBlocks(css, ".guides").includes("flex:"), "설명 패널 폭이 정해져 있지 않다");
-  // .guides 규칙이 들어 있는 **그 미디어 블록**을 찾는다. 첫 블록을 집으면 base 규칙을 본다.
-  const marker = "@media (max-width: 30rem)";
-  let mobile = "";
-  for (let at = css.indexOf(marker); at >= 0; at = css.indexOf(marker, at + 1)) {
-    const next = css.indexOf(marker, at + 1);
-    const chunk = css.slice(at, next < 0 ? css.length : next);
-    if (chunk.includes(".guides")) mobile = chunk;
-  }
-  assert.ok(mobile.length > 0, "좁은 화면용 .guides 규칙이 없다");
-  // 공백에 둔감하게 비교한다. "order:-1" 처럼 붙여 쓰면 그냥 통과해 버린다 (reviews/0046 F-6).
-  const WS = [" ", String.fromCharCode(9), String.fromCharCode(10), String.fromCharCode(13)];
-  const tight = (css: string) => WS.reduce((acc, ch) => acc.split(ch).join(""), css);
-  assert.ok(tight(mobile).includes(".layout{flex-direction:column"), "좁은 화면에서 세로로 쌓지 않는다");
-  // 게임 내용을 밀어내지 않도록 위로 끌어올리지 않는다.
-  const guidesMobile = mobile.slice(mobile.indexOf(".guides"), mobile.indexOf("}", mobile.indexOf(".guides")));
-  assert.ok(guidesMobile.length > 0, "좁은 화면용 .guides 블록을 못 찾았다");
-  assert.ok(!tight(guidesMobile).includes("order:-1"),
-    "좁은 화면에서 설명이 게임 위로 올라간다 — " + guidesMobile);
 });
 
 test("세로 배치에서 버튼이 칸을 채우지 않는다", () => {
@@ -1032,4 +1011,98 @@ test("같은 카드의 기본본과 보강본은 설명에서 따로 선다", ()
   const baseItem = cards.items.find(i => i.key === card.id)!;
   const upItem = cards.items.find(i => i.key === card.id + "+")!;
   assert.notEqual(baseItem.text, upItem.text, "기본본과 보강본 설명이 같다");
+});
+
+test("예고는 같은 방향을 두 번 말하지 않는다", () => {
+  // "나에게 피해 5 · 나에게 취약 1" 이 아니라 "나에게 피해 5 · 취약 1" 이다 (오너 4차 판정).
+  // 방향이 **바뀌면** 다시 말해야 한다.
+  assert.equal(aimedAll([
+    { kind: "attack", target: "player", amount: 5 },
+    { kind: "status", target: "player", status: "vulnerable", amount: 1 },
+  ], "enemy"), "나에게 피해 5 · 취약 1");
+  assert.equal(aimedAll([
+    { kind: "attack", target: "player", amount: 5 },
+    { kind: "barrier", target: "self", amount: 8 },
+  ], "enemy"), "나에게 피해 5 · 자신에게 방벽 8");
+
+  // 선언된 모든 적 행동에서 같은 방향이 연달아 나오지 않는다.
+  let multi = 0;
+  for (const enemy of campaign.enemies) {
+    const patterns = [enemy.pattern, ...(enemy.second === undefined ? [] : [enemy.second.pattern])];
+    for (const intent of patterns.flatMap(p => p.actions)) {
+      if (intent.effects.length < 2) continue;
+      multi++;
+      const line = aimedAll(intent.effects, "enemy");
+      for (const aim of ["나에게", "자신에게"]) {
+        const hits = line.split(aim).length - 1;
+        assert.ok(hits <= 1,
+          enemy.id + "/" + intent.id + ": \"" + aim + "\" 가 " + hits + "번 — " + line);
+      }
+    }
+  }
+  assert.ok(multi > 0, "효과가 둘 이상인 적 행동을 찾지 못했다");
+});
+
+test("나가기 확인 문구가 바뀌었다", () => {
+  const dom = readFileSync("src/ui/dom.ts", "utf8");
+  assert.ok(dom.includes("\"나가기\""), "확인 문구가 나가기가 아니다");
+  assert.ok(!dom.includes("정말 나간다"), "옛 문구가 남아 있다");
+});
+
+test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () => {
+  // 문자열 검사로는 폭을 17rem → 117rem 으로 바꿔도 통과한다 (reviews/0049 F-5).
+  // CSS 에서 **수치를 꺼내 부등식을 직접 계산**한다. 정규식은 쓰지 않는다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const REM = 16;
+  const DIGITS = "0123456789.";
+
+  /** text 안 첫 "<수>rem" 의 픽셀 값. */
+  const remPx = (text: string, label: string): number => {
+    const at = text.indexOf("rem");
+    assert.ok(at > 0, label + " 에서 rem 값을 찾지 못했다");
+    let i = at - 1;
+    while (i >= 0 && DIGITS.includes(text.charAt(i))) i--;
+    const raw = text.slice(i + 1, at);
+    assert.ok(raw.length > 0, label + " 의 rem 앞에 숫자가 없다");
+    return Number(raw) * REM;
+  };
+
+  const shellWidth = remPx(cssBlocks(css, ".shell").slice(cssBlocks(css, ".shell").indexOf("max-width")), ".shell");
+  const gutter = 16;
+  const stageHalf = shellWidth / 2 - gutter;
+
+  const at80 = css.indexOf("@media (min-width: 80rem)");
+  assert.ok(at80 >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
+  const wide = css.slice(at80, css.indexOf(NEWLINE + "}" + NEWLINE, at80));
+  const breakpoint = 80 * REM;
+
+  const cut = (text: string, selector: string) =>
+    text.slice(text.indexOf(selector), text.indexOf("}", text.indexOf(selector)));
+  const guides = cut(wide, ".layout > .guides");
+  const bar = cut(wide, ".screen > .topbar");
+  assert.ok(guides.includes("position: absolute"), "설명이 여백으로 나가지 않는다");
+  assert.ok(bar.includes("position: absolute"), "조작이 여백으로 나가지 않는다");
+
+  const panel = remPx(guides.slice(guides.indexOf("width:")), "설명 width");
+  const barWidth = remPx(bar.slice(bar.indexOf("width:")), "조작 width");
+  const gapAt = guides.indexOf("calc(100% + ");
+  assert.ok(gapAt >= 0, "설명 간격을 찾지 못했다");
+  const gap = remPx(guides.slice(gapAt), "설명 간격");
+
+  // 세로 스크롤바를 넉넉히 빼고도 들어가야 한다.
+  const usable = breakpoint - 17;
+  const rightEdge = usable / 2 + stageHalf + gap + panel;
+  const leftEdge = usable / 2 - stageHalf - gap - barWidth;
+  assert.ok(rightEdge <= usable,
+    "전환점에서 설명이 화면을 넘는다: 끝 " + rightEdge + " > 폭 " + usable);
+  assert.ok(leftEdge >= 0, "전환점에서 조작이 화면을 넘는다: 시작 " + leftEdge);
+
+  // 펼침이 페이지를 늘리지 않도록 높이는 **폭과 무관하게** 묶여 있어야 한다.
+  const base = cssBlocks(css, ".guides");
+  assert.ok(base.includes("max-height"), "설명 높이가 묶이지 않았다");
+  assert.ok(base.includes("overflow-y: auto"), "설명 안에서 스크롤되지 않는다");
+  assert.ok(guides.includes("max-height: 100%"), "여백 배치에서 꼬리말 선을 넘을 수 있다");
+
+  // 중간 폭에서 본문 옆에 서면 본문이 좁아진다. 기본은 세로 쌓기다.
+  assert.ok(cssBlocks(css, ".layout").includes("display: block"), "기본 배치가 세로 쌓기가 아니다");
 });

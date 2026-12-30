@@ -85,7 +85,13 @@ export type View = {
 export type Guide = {
   readonly key: string;
   readonly title: string;
-  readonly items: readonly { readonly key: string; readonly name: string; readonly text: string }[];
+  readonly items: readonly {
+    readonly key: string;
+    readonly name: string;
+    readonly text: string;
+    /** 카드면 전력 비용. 이름 오른쪽에 작게 붙인다 (오너 4차 판정). 용어에는 없다. */
+    readonly cost?: string;
+  }[];
 };
 
 export type UiState = { readonly picked?: string };
@@ -144,6 +150,21 @@ function objectMark(amount: number): string {
 export function aimed(effect: Effect, side: Side = "player"): string {
   if (effect.kind === "draw") return brief(effect);
   return aimOf(effect.target, side) + " " + brief(effect);
+}
+
+/**
+ * 예고 괄호 안. **같은 방향이 이어지면 두 번 말하지 않는다** —
+ * "나에게 피해 5 · 나에게 취약 1" 이 아니라 "나에게 피해 5 · 취약 1" 이다 (오너 4차 판정).
+ */
+export function aimedAll(effects: readonly Effect[], side: Side = "player"): string {
+  let last: string | undefined;
+  return effects.map(effect => {
+    if (effect.kind === "draw") return brief(effect);
+    const aim = aimOf(effect.target, side);
+    const line = aim === last ? brief(effect) : aim + " " + brief(effect);
+    last = aim;
+    return line;
+  }).join(" · ");
 }
 
 export function briefAll(effects: readonly Effect[]): string {
@@ -223,13 +244,16 @@ function guidesFor(campaign: Campaign, refs: readonly CardRef[]): Guide[] {
     const card = campaign.cards.find(c => c.id === ref.card);
     const entry = cardText[ref.card];
     if (card === undefined) return [];
-    const effects = ref.upgraded ? card.upgraded : card.effects;
-    // 보강본에는 "보강하면 …" 같은 기본 전용 문장을 붙이지 않는다.
-    const tail = ref.upgraded ? (entry?.text ?? "").split("보강하면")[0]?.trim() ?? "" : entry?.text ?? "";
+    // 기본본은 손글씨 효과 문장을, 보강본은 **바뀐 수치로 생성한 문장**을 쓴다.
+    // 둘을 한 문단에 같이 두면 어느 쪽이 적용되는지 읽을 수 없다.
+    const text = ref.upgraded
+      ? `${describeAll(card.upgraded)} ${entry?.flavor ?? ""}`
+      : `${entry?.text ?? ""} ${entry?.flavor ?? ""}`;
     return [{
       key,
       name: (entry?.name ?? ref.card) + (ref.upgraded ? "+" : ""),
-      text: `${card.cost} 전력. ${describeAll(effects)} ${tail}`.trim(),
+      text: text.trim(),
+      cost: String(card.cost),
     }];
   });
 
@@ -298,7 +322,7 @@ function foesOf(s: Snapshot, campaign: Campaign, picking: boolean): Combatant[] 
       // "다음 동작: 후려치기(나에게 피해 7)" 로 읽히게 이름과 내용을 나눠 준다 (오너 3차 판정).
       ...(foe.hp > 0 ? { intent: {
         name: intent?.name ?? foe.intent.id,
-        detail: foe.intent.effects.map(e => aimed(e, "enemy")).join(" · "),
+        detail: aimedAll(foe.intent.effects, "enemy"),
       } } : {}),
       selectable: picking && foe.hp > 0,
     };

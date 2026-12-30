@@ -455,10 +455,19 @@ body {
  * 호버 툴팁 대신 우측에 두고 언제든 열어 보게 한다. 2단 접힘이다.
  * ─────────────────────────────────────────────────────────────── */
 
-.layout { display: flex; flex-wrap: wrap; gap: 1rem; align-items: flex-start; }
-.layout > .screen { flex: 1 1 22rem; min-width: 0; }
+/* 기본은 **세로 쌓기**다. 중간 폭에서 옆에 세우면 본문이 좁아진다 (reviews/0049 F-3). */
+.layout { display: block; }
+.layout > .screen { margin-bottom: 1rem; }
 
-.guides { flex: 0 1 17rem; display: flex; flex-direction: column; gap: 0.5rem; }
+.guides {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  /* 폭과 무관하게 높이를 묶는다. 묶지 않으면 펼칠 때 페이지가 길어진다. */
+  max-height: min(50vh, 24rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
 
 .guide {
   background: var(--panel);
@@ -514,12 +523,58 @@ body {
 .intent-lead { color: var(--ink-faint); }
 
 @media (max-width: 30rem) {
-  .layout { flex-direction: column; gap: 0.75rem; }
   /* 세로 모바일에는 우측이 없다. 게임 내용을 밀지 않도록 **아래**에 둔다 —
      접힌 상태로 위에 두면 매 화면에서 90px 가까이 먹는다. */
-  .guides { flex-basis: auto; width: 100%; }
+  .guides { width: 100%; max-height: 50vh; }
 }
 
 @media (prefers-reduced-motion: reduce) {
   .chev { transition: none; }
+}
+
+/* ───────────────────────────────────────────────────────────────
+ * 여백 배치 (오너 4차 판정)
+ *
+ * .shell 은 44rem 중앙 칸이다. 설명은 그 **오른쪽 여백**, 화면 조작은
+ * **왼쪽 여백 좌측 상단**에 둔다. 본문이 가운데로 몰려 보이지 않게 하려는 것이다.
+ * 기준은 .stage — 게임 영역의 위쪽에 맞춰 서고, 꼬리말 가로선을 넘지 않는다.
+ * ─────────────────────────────────────────────────────────────── */
+
+.guide-cost {
+  margin-left: 0.4rem;
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--ink-faint);
+  font-family: var(--font-num);
+}
+
+/*
+ * 여백 배치는 **들어갈 자리가 있을 때만** 켠다.
+ *
+ * shell 704 + 안쪽 여백 16 → stage 반폭 336. 설명 240, 간격 24 이므로
+ * 설명 오른쪽 끝 = W/2 + 336 + 24 + 240 = W/2 + 600 ≤ W  →  **W ≥ 1200**
+ * 조작 왼쪽 끝   = W/2 − 336 − 24 − 160 = W/2 − 520 ≥ 0   →  W ≥ 1040
+ *
+ * 전환점을 80rem(1280)으로 잡아 40px 여유를 둔다. 세로 스크롤바 17px 를 빼도 31px 남는다.
+ * 이전 판은 64rem(1024)에서 켜 1024~1263 구간에서 설명이 화면 밖으로 나갔다 (reviews/0049 F-3).
+ */
+@media (min-width: 80rem) {
+  .stage { position: relative; }
+  .layout > .guides {
+    position: absolute;
+    top: 0;
+    left: calc(100% + 1.5rem);
+    width: 15rem;
+    max-height: 100%;
+  }
+  .screen > .topbar {
+    position: absolute;
+    top: 0;
+    right: calc(100% + 1.5rem);
+    width: 10rem;
+    flex-direction: column;
+    align-items: stretch;
+    margin-bottom: 0;
+  }
+  .topbar-warn { order: 1; }
 }
