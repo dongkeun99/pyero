@@ -37,10 +37,6 @@ export type Action = {
   readonly detail: string;
   readonly move: Move;
   readonly tone: "primary" | "normal" | "quiet";
-  /** 고르기 **전에** 읽어야 할 문장. 보상·휴식은 고르면 맵이라 무를 수 없다. */
-  readonly brief?: string;
-  /** 이 선택이 건드리는 용어. 카드 상세와 같은 내용을 선택지에도 붙인다. */
-  readonly terms?: readonly Term[];
 };
 
 /** 용어 한 줄. 이름과 **규칙 설명**을 함께 들고 다닌다 (오너 판정: 이름만으로는 뭔지 모른다). */
@@ -76,15 +72,20 @@ export type View = {
   readonly hand: readonly {
     readonly key: string; readonly name: string; readonly cost: string;
     readonly detail: string; readonly upgraded: boolean; readonly playable: boolean;
-    /** 카드가 하는 일을 문장으로. 호버·포커스에서 펼친다. */
-    readonly brief: string;
-    /** 이 카드가 건드리는 용어 설명. 카드를 보는 자리에서 바로 읽게 한다. */
-    readonly terms: readonly Term[];
   }[];
   readonly actions: readonly Action[];
   readonly note?: string;
   /** 지금 판에 실제로 올라와 있는 용어만 모은 설명. 쓰이지 않는 용어는 넣지 않는다. */
   readonly glossary: readonly Term[];
+  /** 화면 우측에서 언제든 열어 보는 설명. 접힘 상태는 UI 가 들고 있는다. */
+  readonly guides: readonly Guide[];
+};
+
+/** 펼쳐 보는 설명 한 묶음. 항목을 또 한 번 펼친다 (2단 접힘). */
+export type Guide = {
+  readonly key: string;
+  readonly title: string;
+  readonly items: readonly { readonly key: string; readonly name: string; readonly text: string }[];
 };
 
 export type UiState = { readonly picked?: string };
@@ -92,9 +93,9 @@ export type UiState = { readonly picked?: string };
 const SCREEN: Record<Snapshot["screen"], { title: string; lead: string }> = {
   map: { title: "경로", lead: "다음으로 갈 곳을 고른다. 고른 길은 닫힌다." },
   battle: { title: "교전", lead: "전력을 배분해 설비를 멈춘다." },
-  reward: { title: "보상", lead: "도면 한 장을 덱에 넣는다." },
+  reward: { title: "보상", lead: "카드 한 장을 덱에 넣는다." },
   relic: { title: "회수", lead: "쓸 만한 부품을 하나 챙긴다." },
-  rest: { title: "휴식", lead: "회복하거나 도면 한 장을 고친다." },
+  rest: { title: "휴식", lead: "회복하거나 카드 한 장을 보강한다." },
   victory: { title: "정지 완료", lead: "노심이 식었다." },
   defeat: { title: "작업 중단", lead: "여기서 멈춘다." },
 };
@@ -119,16 +120,54 @@ function aimOf(target: Target, side: Side): string {
   }
 }
 
-/** 효과 한 줄을 사람 말로. 방향을 앞에 붙여 누구에게 가는지 먼저 읽히게 한다. */
+/**
+ * **짧은 형** — 카드 앞면에 찍는다. 방향을 빼고 수치만 남긴다.
+ * 오너 3차 판정: "카드에는 '차폐 방벽 5' 만 적어 놓고" — 앞면은 훑어보는 자리다.
+ */
+export function brief(effect: Effect): string {
+  if (effect.kind === "draw") return `카드 ${effect.amount}장`;
+  if (effect.kind === "status") return `${statusText[effect.status]?.name ?? effect.status} ${effect.amount}`;
+  return effect.kind === "attack" ? `피해 ${effect.amount}` : `방벽 ${effect.amount}`;
+}
+
+/**
+ * 숫자 뒤에 붙일 목적격 조사. 끝자리를 읽은 소리에 받침이 있으면 "을", 없으면 "를"이다.
+ * 0 영 · 1 일 · 3 삼 · 6 육 · 7 칠 · 8 팔 → 받침 있음 / 2 이 · 4 사 · 5 오 · 9 구 → 없음.
+ * "방벽 5을" 처럼 틀리면 바로 눈에 걸린다.
+ */
+function objectMark(amount: number): string {
+  return [true, true, false, true, false, false, true, true, true, false][Math.abs(amount) % 10] === true
+    ? "을" : "를";
+}
+
+/** 방향 + 짧은 형. 적 예고의 괄호 안처럼 **한눈에 읽어야 하는 자리**에 쓴다. */
+export function aimed(effect: Effect, side: Side = "player"): string {
+  if (effect.kind === "draw") return brief(effect);
+  return aimOf(effect.target, side) + " " + brief(effect);
+}
+
+export function briefAll(effects: readonly Effect[]): string {
+  return effects.map(brief).join(" · ");
+}
+
+/**
+ * **문장 형** — 설명 패널과 적 예고에 쓴다. 누구에게 가는지와 무엇을 하는지를 말한다.
+ * 오너 3차 판정: "나에게 방벽 5를 부여한다" 와 같이 상세하게.
+ */
 export function describe(effect: Effect, side: Side = "player"): string {
-  if (effect.kind === "draw") return `도면 ${effect.amount}장`;
+  if (effect.kind === "draw") return `카드 ${effect.amount}장을 뽑는다`;
   const aim = aimOf(effect.target, side);
-  if (effect.kind === "status") return `${aim} ${statusText[effect.status]?.name ?? effect.status} ${effect.amount}`;
-  return effect.kind === "attack" ? `${aim} 피해 ${effect.amount}` : `${aim} 방벽 ${effect.amount}`;
+  const mark = objectMark(effect.amount);
+  if (effect.kind === "status") {
+    return `${aim} ${statusText[effect.status]?.name ?? effect.status} ${effect.amount}${mark} 부여한다`;
+  }
+  return effect.kind === "attack"
+    ? `${aim} 피해 ${effect.amount}${mark} 준다`
+    : `${aim} 방벽 ${effect.amount}${mark} 부여한다`;
 }
 
 export function describeAll(effects: readonly Effect[], side: Side = "player"): string {
-  return effects.map(e => describe(e, side)).join(" · ");
+  return effects.map(e => describe(e, side)).join(". ") + ".";
 }
 
 /**
@@ -149,6 +188,53 @@ function glossaryFor(names: ReadonlySet<string>, always: readonly string[]): Ter
       out.push({ name: entry.name, text: entry.text });
     }
   }
+  return out;
+}
+
+/**
+ * 화면 우측 설명 묶음 둘.
+ *
+ * - **용어 설명**: 상태와 전투 용어 전부. 지금 판에 없어도 들어간다 —
+ *   오너가 "언제든지 열어서 보고 이해하고 닫을 수 있게" 라고 했다.
+ * - **카드 설명**: 그 화면에서 실제로 보고 있는 카드들. 18장을 전부 나열하면 읽히지 않는다.
+ */
+/** 설명에 넣을 카드 하나. 보강 여부까지 들고 다녀야 수치가 맞는다. */
+type CardRef = { readonly card: string; readonly upgraded: boolean };
+
+function guidesFor(campaign: Campaign, refs: readonly CardRef[]): Guide[] {
+  const terms = [
+    ...ORDER.flatMap(key => {
+      const entry = statusText[key];
+      return entry === undefined ? [] : [{ key, name: entry.name, text: entry.text }];
+    }),
+    ...["energy", "barrier", "intent", "burst"].flatMap(key => {
+      const entry = termText[key];
+      return entry === undefined ? [] : [{ key, name: entry.name, text: entry.text }];
+    }),
+  ];
+
+  // **보강본과 기본본은 다른 항목**이다. ID 로만 묶으면 보강 수치가 기본으로 나온다
+  // (reviews/0046 F-1: 배기+ 피해 9 가 패널에서 6 으로 표시됐다).
+  const seen = new Set<string>();
+  const cardItems = refs.flatMap(ref => {
+    const key = ref.upgraded ? ref.card + "+" : ref.card;
+    if (seen.has(key)) return [];
+    seen.add(key);
+    const card = campaign.cards.find(c => c.id === ref.card);
+    const entry = cardText[ref.card];
+    if (card === undefined) return [];
+    const effects = ref.upgraded ? card.upgraded : card.effects;
+    // 보강본에는 "보강하면 …" 같은 기본 전용 문장을 붙이지 않는다.
+    const tail = ref.upgraded ? (entry?.text ?? "").split("보강하면")[0]?.trim() ?? "" : entry?.text ?? "";
+    return [{
+      key,
+      name: (entry?.name ?? ref.card) + (ref.upgraded ? "+" : ""),
+      text: `${card.cost} 전력. ${describeAll(effects)} ${tail}`.trim(),
+    }];
+  });
+
+  const out: Guide[] = [{ key: "terms", title: "용어 설명", items: terms }];
+  if (cardItems.length > 0) out.push({ key: "cards", title: "카드 설명", items: cardItems });
   return out;
 }
 
@@ -209,7 +295,11 @@ function foesOf(s: Snapshot, campaign: Campaign, picking: boolean): Combatant[] 
       ratio: max > 0 ? foe.hp / max : 0,
       barrier: foe.barrier,
       statuses: statusMeters(foe.statuses),
-      ...(foe.hp > 0 ? { intent: { name: intent?.name ?? foe.intent.id, detail: describeAll(foe.intent.effects, "enemy") } } : {}),
+      // "다음 동작: 후려치기(나에게 피해 7)" 로 읽히게 이름과 내용을 나눠 준다 (오너 3차 판정).
+      ...(foe.hp > 0 ? { intent: {
+        name: intent?.name ?? foe.intent.id,
+        detail: foe.intent.effects.map(e => aimed(e, "enemy")).join(" · "),
+      } } : {}),
       selectable: picking && foe.hp > 0,
     };
   });
@@ -229,7 +319,7 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         actions.push({
           key: `${node.node}:${choice}`,
           label: choice === "rest" ? "휴식으로" : "회수로",
-          detail: choice === "rest" ? "회복 또는 도면 보강" : "부품 하나를 챙긴다",
+          detail: choice === "rest" ? "회복 또는 카드 보강" : "부품 하나를 챙긴다",
           move: { type: "map_select", node: node.node, choice },
           tone: "primary",
         });
@@ -243,7 +333,8 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         tone: "primary",
       });
     }
-    return { screen: s.screen, title: head.title, lead: head.lead, meters, foes: [], hand: [], actions, glossary: [] };
+    return { screen: s.screen, title: head.title, lead: head.lead, meters, foes: [], hand: [], actions,
+      glossary: [], guides: guidesFor(campaign, s.deck.map(d => ({ card: d.card, upgraded: d.upgraded === true }))) };
   }
 
   if (s.screen === "reward" || s.screen === "relic") {
@@ -253,7 +344,7 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       const entry = isCard ? cardText[id] : relicText[id];
       const effects = isCard ? cardOf(campaign, id).effects : [];
       const detail = isCard
-        ? `${cardOf(campaign, id).cost} 전력 · ${describeAll(effects)}`
+        ? `${cardOf(campaign, id).cost} 전력 · ${briefAll(effects)}`
         : (relicText[id]?.text ?? "");
       actions.push({
         key: id,
@@ -261,11 +352,7 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         detail,
         move: isCard ? { type: "reward_pick", card: id } : { type: "relic_pick", relic: id },
         tone: "normal",
-        // 고르면 맵으로 넘어가 되돌릴 수 없다. 설명을 여기서 읽혀야 한다 (reviews/0040 F-3).
-        ...(isCard && entry !== undefined ? { brief: entry.text } : {}),
-        ...(isCard && effects.length > 0 ? { terms: termsOf(effects) } : {}),
       });
-      for (const term of termsOf(effects)) picked_terms.add(term.name);
     }
     actions.push({
       key: "skip",
@@ -275,7 +362,11 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       tone: "quiet",
     });
     return { screen: s.screen, title: head.title, lead: head.lead, meters, foes: [], hand: [], actions,
-      glossary: glossaryFor(picked_terms, ["energy"]) };
+      glossary: glossaryFor(picked_terms, ["energy"]),
+      guides: guidesFor(campaign, [
+        ...s.options.map(card => ({ card, upgraded: false })),
+        ...s.deck.map(d => ({ card: d.card, upgraded: d.upgraded === true })),
+      ]) };
   }
 
   if (s.screen === "rest") {
@@ -299,7 +390,8 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       });
     }
     return { screen: s.screen, title: head.title, lead: head.lead, meters, foes: [], hand: [], actions, glossary: [],
-      note: "보강한 도면은 런이 끝날 때까지 유지된다." };
+      guides: guidesFor(campaign, s.deck.map(d => ({ card: d.card, upgraded: d.upgraded === true }))),
+      note: "보강한 카드는 런이 끝날 때까지 유지된다." };
   }
 
   if (s.screen === "battle" && s.battle !== null) {
@@ -319,11 +411,10 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         key: instance,
         name: entry?.name ?? held?.card ?? instance,
         cost: String(card.cost),
-        detail: describeAll(effects),
+        // 앞면은 훑어보는 자리다. 문장은 "카드 설명" 패널이 맡는다.
+        detail: briefAll(effects),
         upgraded: held?.upgraded === true,
         playable: card.cost <= battle.energy,
-        brief: entry?.text ?? "",
-        terms: termsOf(effects),
       };
     });
 
@@ -376,7 +467,6 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         if (effect.kind === "status") mark(effect.status);
       }
     }
-    for (const entry of hand) for (const term of entry.terms) live.add(term.name);
     // 터질 때 누출을 쏟는 적이 있으면 그 규칙도 설명한다. 누출 피해와 방벽 처리가 다르다.
     const bursts = battle.enemies.some(foe =>
       foe.hp > 0 && campaign.enemies.find(e => e.id === foe.enemy)?.death !== undefined);
@@ -384,6 +474,11 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
 
     return {
       screen: s.screen, title: head.title, lead: head.lead, meters, glossary,
+      // 전투에서는 **손에 든 카드**만 설명한다. 덱 전체를 나열하면 읽히지 않는다.
+      guides: guidesFor(campaign, battle.zones.hand.flatMap(i => {
+        const held = battle.deck.find(d => d.id === i);
+        return held === undefined ? [] : [{ card: held.card, upgraded: held.upgraded === true }];
+      })),
       foes: foesOf(s, campaign, picked !== undefined),
       you: {
         key: "player", name: "작업자", hp: `${s.hp} / ${campaign.maxHp}`,
@@ -398,6 +493,7 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
   // 승리·패배 — 입력이 닫힌다.
   meters.push({ label: "덱", value: `${s.deck.length}장` });
   return { screen: s.screen, title: head.title, lead: head.lead, meters, foes: [], hand: [], actions, glossary: [],
+    guides: guidesFor(campaign, s.deck.map(d => ({ card: d.card, upgraded: d.upgraded === true }))),
     note: "새로 시작하려면 아래 버튼을 누른다." };
 }
 

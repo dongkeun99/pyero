@@ -34,6 +34,11 @@ let lastScreen: string | undefined;
  * (§6.3 "보이는 focus", reviews/0043 F-4). preventScroll 만 걸면 포커스가 화면 밖에 놓인다.
  */
 let byKeyboard = false;
+/**
+ * 열어 둔 설명 키. **게임 상태가 아니라 UI 상태**라 dispatch 를 거치지 않고 여기서만 산다.
+ * paint 가 DOM 을 통째로 새로 만들기 때문에 이게 없으면 수를 둘 때마다 설명이 닫힌다.
+ */
+const openGuides = new Set<string>();
 addEventListener("keydown", () => { byKeyboard = true; }, true);
 addEventListener("pointerdown", () => { byKeyboard = false; }, true);
 /** 되돌린 뒤 한 번만 띄우는 안내. */
@@ -179,6 +184,10 @@ const handlers: Handlers = {
   },
   onRestart: () => { start(undefined); },
   onUndo: () => { undoOnce(); },
+  onToggleGuide: (key, isOpen) => {
+    // 브라우저가 이미 열고 닫았다. 여기서는 기억만 하고 다시 그리지 않는다.
+    if (isOpen) openGuides.add(key); else openGuides.delete(key);
+  },
   onLeave: () => {
     // 첫 누름은 확인 요청, 두 번째가 확정이다. 브라우저 모달을 쓰지 않는다.
     if (!leaving) { leaving = true; render(); return; }
@@ -210,7 +219,7 @@ function render(): void {
   // (오너 2차 판정: "카드 클릭 시 최상단으로 이동"). 화면이 바뀌면 위에서 시작하는 게 맞다.
   const keep = view.screen === lastScreen;
   const offset = window.scrollY;
-  const focusTarget = paint(host, view, live, leaving, warning);
+  const focusTarget = paint(host, view, live, leaving, warning, openGuides);
   lastScreen = view.screen;
   if (undoNote !== undefined) host.append(el("p", "screen-note", undoNote));
   if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));

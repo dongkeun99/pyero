@@ -7,7 +7,7 @@
  */
 
 import { listedActions } from "./model.ts";
-import type { Action, Combatant, Meter, Term, View } from "./model.ts";
+import type { Action, Combatant, Guide, Meter, Term, View } from "./model.ts";
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K, className?: string, text?: string,
@@ -34,20 +34,50 @@ function meterList(meters: readonly Meter[]): HTMLElement {
   return list;
 }
 
-/** 용어 설명 목록. 지금 판에 올라온 것만 들어온다. */
-function glossaryList(terms: readonly Term[]): HTMLElement {
-  const box = el("details", "glossary");
-  box.append(el("summary", "glossary-head", "용어 설명"));
-  const list = el("dl", "glossary-body");
-  for (const term of terms) {
-    const row = el("div", "glossary-row");
-    row.append(el("dt", "glossary-name", term.name));
-    row.append(el("dd", "glossary-text", term.text));
-    list.append(row);
-  }
-  box.append(list);
-  return box;
+/** 아래를 가리키는 화살표. 열리면 위를 보도록 CSS 가 돌린다. 장식이라 보조기기에서 숨긴다. */
+function chevron(): HTMLElement {
+  const mark = el("span", "chev");
+  mark.setAttribute("aria-hidden", "true");
+  return mark;
 }
+
+/**
+ * 화면 우측 설명 패널. **2단 접힘**이다 —
+ * 묶음(용어 설명 / 카드 설명)을 열면 항목이 나오고, 항목을 열면 설명이 나온다.
+ *
+ * 접힘 상태는 호출자가 넘기는 집합이 들고 있다. paint 는 DOM 을 통째로 새로 만들기 때문에
+ * UI 쪽에 상태가 남아 있지 않으면 수를 둘 때마다 열어 둔 설명이 닫힌다.
+ */
+function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
+                    onToggle: (key: string, isOpen: boolean) => void): HTMLElement {
+  const aside = el("aside", "guides");
+  aside.setAttribute("aria-label", "설명");
+  for (const guide of guides) {
+    const box = el("details", "guide");
+    box.open = open.has(guide.key);
+    const head = el("summary", "guide-head");
+    head.append(el("span", "guide-title", guide.title));
+    head.append(chevron());
+    box.append(head);
+    box.addEventListener("toggle", () => onToggle(guide.key, box.open));
+
+    for (const item of guide.items) {
+      const row = el("details", "guide-item");
+      const itemKey = guide.key + ":" + item.key;
+      row.open = open.has(itemKey);
+      const label = el("summary", "guide-name");
+      label.append(el("span", "guide-word", item.name));
+      label.append(chevron());
+      row.append(label);
+      row.append(el("p", "guide-text", item.text));
+      row.addEventListener("toggle", () => onToggle(itemKey, row.open));
+      box.append(row);
+    }
+    aside.append(box);
+  }
+  return aside;
+}
+
 
 function combatantCard(unit: Combatant, onPick?: (key: string) => void): HTMLElement {
   const host = el("div", "unit" + (unit.selectable ? " unit--selectable" : "") + (unit.isYou === true ? " unit--you" : ""));
@@ -69,9 +99,13 @@ function combatantCard(unit: Combatant, onPick?: (key: string) => void): HTMLEle
   if (unit.barrier > 0) host.append(el("p", "unit-barrier", `방벽 ${unit.barrier}`));
   if (unit.statuses.length > 0) host.append(meterList(unit.statuses));
   if (unit.intent !== undefined) {
+    // "다음 동작: 후려치기(나에게 피해 7)" — 무엇이 **다음에** 올지가 먼저 읽혀야 한다.
     const intent = el("p", "unit-intent");
+    intent.append(el("span", "intent-lead", "다음 동작: "));
     intent.append(el("span", "intent-name", unit.intent.name));
-    intent.append(document.createTextNode(" · " + unit.intent.detail));
+    if (unit.intent.detail.length > 0) {
+      intent.append(document.createTextNode("(" + unit.intent.detail + ")"));
+    }
     host.append(intent);
   }
 
@@ -101,22 +135,6 @@ function handList(view: View, onPick: (key: string) => void): HTMLElement {
     button.addEventListener("click", () => onPick(card.key));
     item.append(button);
 
-    // 상세: 마우스 호버와 **키보드 포커스** 둘 다에서 펼친다. 터치에는 호버가 없으므로
-    // 카드를 길게 볼 수 없다 — 그래서 상세는 DOM 에 항상 있고 CSS 가 보이기만 제어한다.
-    const more = el("div", "card-more");
-    more.id = "more-" + card.key;
-    if (card.brief.length > 0) more.append(el("p", "card-brief", card.brief));
-    for (const term of card.terms) {
-      const row = el("p", "card-term");
-      row.append(el("span", "card-term-name", term.name));
-      row.append(document.createTextNode(" " + term.text));
-      more.append(row);
-    }
-    if (more.childElementCount > 0) {
-      // 보조기기는 버튼에서 바로 설명을 읽는다. 화면에서는 호버·포커스로 펼친다.
-      button.setAttribute("aria-describedby", more.id);
-      item.append(more);
-    }
     list.append(item);
   }
   return list;
@@ -133,22 +151,6 @@ function actionList(actions: readonly Action[], onAct: (action: Action) => void)
     button.addEventListener("click", () => onAct(action));
     row.append(button);
 
-    // 고르기 전에 읽어야 할 설명. 보상·휴식은 고르면 맵이라 무를 수 없다 (reviews/0040 F-3).
-    const more = el("div", "card-more choice-more");
-    more.id = "why-" + action.key.replace(/[^a-zA-Z0-9_-]/g, "_");
-    if (action.brief !== undefined && action.brief.length > 0) {
-      more.append(el("p", "card-brief", action.brief));
-    }
-    for (const term of action.terms ?? []) {
-      const line = el("p", "card-term");
-      line.append(el("span", "card-term-name", term.name));
-      line.append(document.createTextNode(" " + term.text));
-      more.append(line);
-    }
-    if (more.childElementCount > 0) {
-      button.setAttribute("aria-describedby", more.id);
-      row.append(more);
-    }
     group.append(row);
   }
   return group;
@@ -163,6 +165,8 @@ export type Handlers = {
   readonly onUndo?: () => void;
   /** 타이틀로 나간다. 되돌릴 수 없는 이동이라 두 번 눌러야 한다. */
   readonly onLeave?: () => void;
+  /** 설명 접힘 상태를 UI 쪽에 기록한다. 게임 상태가 아니므로 dispatch 하지 않는다. */
+  readonly onToggleGuide?: (key: string, isOpen: boolean) => void;
 };
 
 /** 화면 위쪽 조작줄. 게임 조작이 아니라 **세션 조작**이라 손패와 떼어 놓는다. */
@@ -194,7 +198,8 @@ function topBar(view: View, handlers: Handlers, leaving: boolean, warning?: stri
 }
 
 /** 그린 뒤 포커스를 둘 자리를 돌려준다. 대상 선택 중이면 첫 대상 버튼이다. */
-export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving = false, warning?: string): HTMLElement | null {
+export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving = false, warning?: string,
+                      openGuides: ReadonlySet<string> = new Set()): HTMLElement | null {
   const root = el("section", `screen screen--${view.screen}`);
   root.setAttribute("aria-labelledby", "screen-title");
 
@@ -226,7 +231,6 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
     root.append(mine);
   }
   if (view.hand.length > 0) root.append(handList(view, handlers.onPickCard));
-  if (view.glossary.length > 0) root.append(glossaryList(view.glossary));
   // 화면 안에 전용 조작이 있는 수는 하단 목록에서 뺀다 (규칙은 model.ts 에 있다).
   const listed = listedActions(view);
   if (listed.length > 0) root.append(actionList(listed, handlers.onAct));
@@ -241,6 +245,14 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   }
   if (view.note !== undefined) root.append(el("p", "screen-note", view.note));
 
+  if (view.guides.length > 0 && handlers.onToggleGuide !== undefined) {
+    const layout = el("div", "layout");
+    layout.append(root);
+    layout.append(guidePanel(view.guides, openGuides, handlers.onToggleGuide));
+    host.replaceChildren(layout);
+    const aimed = layout.querySelector(".btn--target");
+    return aimed instanceof HTMLElement ? aimed : title;
+  }
   host.replaceChildren(root);
   const firstTarget = root.querySelector<HTMLButtonElement>(".btn--target");
   return firstTarget ?? title;

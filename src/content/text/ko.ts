@@ -5,24 +5,26 @@
 export type Entry = { name: string; text: string };
 
 export const cardText: Record<string, Entry> = {
-  vent: { name: "배기", text: "뜨거운 기체를 한 줄기 내뿜는다." },
-  tap: { name: "미세 조정", text: "밸브를 살짝 돌린다. 비용이 들지 않는다." },
-  purge: { name: "방출", text: "압력을 한 번에 털어낸다. 작업자도 뜨거워진다." },
-  lance: { name: "관통침", text: "외피를 뚫어 약한 자리를 드러낸다." },
-  breach: { name: "균열", text: "이음매를 벌려 새어 나오게 한다." },
-  surge: { name: "과부하", text: "때린 뒤 출력을 끌어올린다. 오른 출력은 다음 공격부터 실린다." },
-  sweep: { name: "일소", text: "구역 전체를 훑는다." },
-  cascade: { name: "연쇄 방출", text: "구역 전체를 털어낸다. 대가는 열이다." },
-  shield: { name: "차폐", text: "차폐판을 세운다." },
-  brace: { name: "보강", text: "지지대를 덧댄다." },
-  absorb: { name: "흡수판", text: "충격을 받아내며 자재를 한 장 집는다." },
-  damp: { name: "감쇠", text: "진동을 죽여 구역 전체의 힘을 뺀다." },
-  seal: { name: "봉인", text: "틈을 막는 대신 안쪽이 썩는다." },
-  spread: { name: "확산", text: "누출을 구역 전체로 퍼뜨린다." },
-  expose: { name: "노출", text: "덮개를 걷어낸다." },
-  inspect: { name: "점검", text: "도면을 넘겨 본다." },
-  calibrate: { name: "교정", text: "계기를 맞춘다. 출력이 오른다." },
-  overdrive: { name: "가동 한계", text: "한계까지 밀어붙인다. 한 번 쓰면 사라진다." },
+  // text 는 "이 카드가 어떤 카드인가"를 적는다. 수치는 효과 선언에서 따로 나오므로
+  // 여기서는 **쓰임과 대가**를 말한다 (오너 3차 판정: "배기의 설명은 좀 짧은 것 같습니다").
+  vent: { name: "배기", text: "뜨거운 기체를 한 줄기 내뿜어 고른 설비 하나를 때린다. 전력 하나로 쓰는 가장 무난한 공정이다." },
+  tap: { name: "미세 조정", text: "밸브를 살짝 돌려 약하게 때린다. 전력을 쓰지 않아 다른 공정 사이에 끼워 넣기 좋다." },
+  purge: { name: "방출", text: "눌러 둔 압력을 한 번에 털어낸다. 크게 때리는 대신 작업자에게 열이 쌓인다." },
+  lance: { name: "관통침", text: "외피를 뚫어 약한 자리를 드러낸다. 피해 자체는 작지만 취약이 남아 있는 동안 들어가는 공격이 더 아프다." },
+  breach: { name: "균열", text: "이음매를 벌려 새어 나오게 한다. 때린 뒤에도 상대가 턴마다 스스로 깎인다." },
+  surge: { name: "과부하", text: "때린 뒤 출력을 끌어올린다. 오른 출력은 이번 공격이 아니라 다음 공격부터 실린다." },
+  sweep: { name: "일소", text: "구역 전체를 한 번에 훑는다. 상대가 여럿일수록 값어치가 오른다." },
+  cascade: { name: "연쇄 방출", text: "구역 전체를 크게 털어낸다. 대가는 작업자에게 쌓이는 열이다." },
+  shield: { name: "차폐", text: "차폐판을 세워 들어오는 공격을 받아낸다. 남은 방벽은 다음 내 턴이 시작될 때 사라진다." },
+  brace: { name: "보강", text: "지지대를 덧대 크게 버틴다. 큰 공격이 예고됐을 때 쓴다." },
+  absorb: { name: "흡수판", text: "충격을 받아내면서 카드를 한 장 집는다. 방벽은 적은 대신 쓴 카드를 바로 메운다." },
+  damp: { name: "감쇠", text: "진동을 죽여 구역 전체의 힘을 뺀다. 방벽을 얻으면서 적 전체의 공격까지 약하게 만든다." },
+  seal: { name: "봉인", text: "틈을 막는 대신 안쪽이 썩게 둔다. 당장은 피해가 없지만 상대가 턴마다 깎인다." },
+  spread: { name: "확산", text: "누출을 구역 전체로 퍼뜨린다. 오래 끌수록 쌓인 만큼 돌아온다." },
+  expose: { name: "노출", text: "덮개를 걷어낸다. 전력을 쓰지 않고 취약이 남아 있는 동안 들어가는 공격을 키운다." },
+  inspect: { name: "점검", text: "새로운 카드 두장을 얻는다. 보강하면 세 장이 된다." },
+  calibrate: { name: "교정", text: "계기를 맞춰 출력을 올린다. 이번 전투가 끝날 때까지 모든 공격이 세진다." },
+  overdrive: { name: "가동 한계", text: "한계까지 밀어붙인다. 출력이 크게 오르고 열이 쌓이며, 한 번 쓰면 이번 전투에서는 다시 뽑을 수 없다. 다음 전투에는 돌아온다." },
 };
 
 export const enemyText: Record<string, Entry> = {
@@ -33,7 +35,7 @@ export const enemyText: Record<string, Entry> = {
 };
 
 export const relicText: Record<string, Entry> = {
-  circuit: { name: "잔류 회로", text: "무언가 꺼질 때마다 도면 한 장이 딸려 나온다." },
+  circuit: { name: "잔류 회로", text: "무언가 꺼질 때마다 카드 한 장이 딸려 나온다." },
   ballast: { name: "평형추", text: "작업을 마칠 때마다 균형을 잡아 준다." },
   regulator: { name: "조정기", text: "꺼진 것에서 출력을 거둬들인다." },
 };
@@ -83,8 +85,8 @@ export const screenText = {
   title: { name: "폐로", text: "닫힌 길로 들어간다." },
   victory: { name: "정지 완료", text: "노심이 식었다." },
   defeat: { name: "작업 중단", text: "여기서 멈춘다." },
-  rest: { name: "휴식", text: "회복하거나 도면 한 장을 고친다." },
-  reward: { name: "보상", text: "도면 한 장을 고른다." },
+  rest: { name: "휴식", text: "회복하거나 카드 한 장을 보강한다." },
+  reward: { name: "보상", text: "카드 한 장을 고른다." },
   relic: { name: "회수", text: "쓸 만한 것을 하나 챙긴다." },
   map: { name: "경로", text: "다음으로 갈 곳을 고른다." },
 };

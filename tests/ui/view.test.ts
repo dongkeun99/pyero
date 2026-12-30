@@ -5,7 +5,7 @@ import { campaign } from "../../src/content/campaign.ts";
 import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { load, save } from "../../src/core/save.ts";
-import { buildView, describe, describeAll, listedActions, nextCommandId, undo, undoDepth, type Action, type UiState } from "../../src/ui/model.ts";
+import { brief, briefAll, buildView, describe, describeAll, listedActions, nextCommandId, undo, undoDepth, type Action, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -185,30 +185,35 @@ test("승리·패배 화면은 게임 입력을 닫는다", () => {
   }
 });
 
-test("효과 요약이 누구에게 가는지까지 말한다", () => {
-  // 오너 판정: "상대에게 어떤 피해·디버프가, 나에게 어떤 것이 들어가는지" 가 안 보였다.
-  // 방향을 문장 앞에 둬서 먼저 읽히게 한다.
-  assert.equal(describe({ kind: "attack", target: "chosen", amount: 6 }), "적 하나에게 피해 6");
-  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "적 전체에게 피해 4");
-  assert.equal(describe({ kind: "barrier", target: "self", amount: 5 }), "나에게 방벽 5");
-  assert.equal(describe({ kind: "draw", amount: 2 }), "도면 2장");
-  assert.equal(describe({ kind: "status", target: "chosen", status: "leak", amount: 3 }), "적 하나에게 누출 3");
-  assert.equal(describe({ kind: "status", target: "all", status: "weak", amount: 1 }), "적 전체에게 약화 1");
-  assert.equal(describe({ kind: "status", target: "self", status: "overheat", amount: 2 }), "나에게 과열 2");
-  assert.equal(describeAll([{ kind: "attack", target: "chosen", amount: 5 },
-    { kind: "status", target: "self", status: "power", amount: 1 }]), "적 하나에게 피해 5 · 나에게 출력 1");
+test("카드 앞면은 짧게, 설명은 문장으로 말한다", () => {
+  // 오너 3차 판정: 앞면에는 "차폐 방벽 5"만, 설명에는 "나에게 방벽 5를 부여한다".
+  assert.equal(brief({ kind: "attack", target: "chosen", amount: 6 }), "피해 6");
+  assert.equal(brief({ kind: "barrier", target: "self", amount: 5 }), "방벽 5");
+  assert.equal(brief({ kind: "status", target: "chosen", status: "leak", amount: 3 }), "누출 3");
+  assert.equal(brief({ kind: "draw", amount: 2 }), "카드 2장");
+  assert.equal(briefAll([{ kind: "attack", target: "chosen", amount: 5 },
+    { kind: "status", target: "self", status: "power", amount: 1 }]), "피해 5 · 출력 1");
+
+  // 문장 형은 방향과 동사를 모두 말한다.
+  assert.equal(describe({ kind: "barrier", target: "self", amount: 5 }), "나에게 방벽 5를 부여한다");
+  assert.equal(describe({ kind: "attack", target: "chosen", amount: 6 }), "적 하나에게 피해 6을 준다");
+  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "적 전체에게 피해 4를 준다");
+  assert.equal(describe({ kind: "draw", amount: 2 }), "카드 2장을 뽑는다");
+  assert.equal(describe({ kind: "status", target: "all", status: "weak", amount: 1 }),
+    "적 전체에게 약화 1을 부여한다");
 
   // 적 행동은 적 시점이다. 같은 self 라도 카드면 나, 적 행동이면 그 적이다.
-  assert.equal(describe({ kind: "attack", target: "player", amount: 7 }, "enemy"), "나에게 피해 7");
-  assert.equal(describe({ kind: "barrier", target: "self", amount: 8 }, "enemy"), "자신에게 방벽 8");
-  assert.equal(describe({ kind: "status", target: "player", status: "leak", amount: 2 }, "enemy"), "나에게 누출 2");
-  // 선언된 모든 효과가 요약에서 기계 키를 흘리지 않는다.
+  assert.equal(describe({ kind: "attack", target: "player", amount: 7 }, "enemy"), "나에게 피해 7을 준다");
+  assert.equal(describe({ kind: "barrier", target: "self", amount: 8 }, "enemy"), "자신에게 방벽 8을 부여한다");
+
+  // 선언된 모든 효과가 기계 키를 흘리지 않는다.
   const keys = Object.keys(statusText);
   for (const card of campaign.cards) {
     for (const effect of [...card.effects, ...card.upgraded]) {
-      const line = describe(effect);
-      assert.ok(line.trim().length > 0);
-      for (const key of keys) assert.ok(!line.includes(key), `${card.id}: 기계 키 "${key}" 노출 — ${line}`);
+      for (const line of [brief(effect), describe(effect)]) {
+        assert.ok(line.trim().length > 0);
+        for (const key of keys) assert.ok(!line.includes(key), card.id + ": 기계 키 노출 — " + line);
+      }
     }
   }
 });
@@ -613,8 +618,8 @@ test("적 예고에만 나온 상태도 맞기 전에 설명된다", () => {
   assert.ok(found > 0, "예고에 상태가 등장하는 경우를 한 번도 만나지 못했다");
 });
 
-test("보상·휴식 선택지는 고르기 전에 설명을 준다", () => {
-  // seed 8 N1 보상에 과부하가 나온다. 고르면 맵이라 무를 수 없다.
+test("보상 후보는 고르기 전에 설명 패널에서 읽을 수 있다", () => {
+  // 고르면 맵으로 넘어가 되돌릴 수 없다 (reviews/0040 F-3). 설명은 이제 우측 패널이 맡는다.
   let checked = 0;
   for (const seed of [1, 8, 101]) {
     const { game, id } = fresh(seed);
@@ -624,17 +629,18 @@ test("보상·휴식 선택지는 고르기 전에 설명을 준다", () => {
       if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
       const current = view(game);
       if (current.screen === "reward") {
+        const cards = current.guides.find(g => g.key === "cards");
+        assert.ok(cards !== undefined, "보상 화면에 카드 설명이 없다");
         for (const action of current.actions) {
           if (action.key === "skip") continue;
           checked++;
-          assert.ok(action.brief !== undefined && action.brief.length > 0,
-            `seed ${seed}: 보상 "${action.label}"에 설명이 없다`);
-        }
-        // 효과가 상태를 거는 후보가 있으면 그 규칙도 붙어 있어야 한다.
-        for (const action of current.actions) {
-          for (const term of action.terms ?? []) {
-            assert.ok(term.text.length > 0, `${action.label}: "${term.name}" 설명이 비었다`);
-          }
+          const item = cards.items.find(i => i.key === action.key);
+          assert.ok(item !== undefined,
+            "seed " + seed + ": 보상 " + action.label + " 가 카드 설명에 없다");
+          assert.ok(item.text.length > 10,
+            "seed " + seed + ": " + action.label + " 설명이 너무 짧다 — " + item.text);
+          // 비용과 효과가 설명 안에 들어 있어야 고르기 전에 판단할 수 있다.
+          assert.ok(item.text.includes("전력"), action.label + ": 비용이 없다");
         }
       }
       const action = current.actions[0];
@@ -643,6 +649,34 @@ test("보상·휴식 선택지는 고르기 전에 설명을 준다", () => {
     }
   }
   assert.ok(checked > 0, "보상 화면을 한 번도 만나지 못했다");
+});
+
+test("설명 패널은 언제나 용어 전부를 들고 있다", () => {
+  // 오너 요청: "언제든지 열어서 보고 이해하고 닫을 수 있게". 판에 없어도 읽을 수 있어야 한다.
+  const { game, id } = fresh(101);
+  let guard = 0;
+  let screens = 0;
+  while (guard++ < 400) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const current = view(game);
+    const terms = current.guides.find(g => g.key === "terms");
+    assert.ok(terms !== undefined, current.screen + ": 용어 설명이 없다");
+    screens++;
+    for (const [key, entry] of Object.entries(statusText)) {
+      assert.ok(terms.items.some(i => i.name === entry.name),
+        current.screen + ": 용어 설명에 " + key + " 가 없다");
+    }
+    for (const key of ["barrier", "energy", "intent", "burst"]) {
+      assert.ok(terms.items.some(i => i.name === termText[key]!.name),
+        current.screen + ": 용어 설명에 " + key + " 가 없다");
+    }
+    for (const item of terms.items) assert.ok(item.text.length > 10, item.name + ": 설명이 비었다");
+    const action = current.actions[0];
+    if (action === undefined) break;
+    if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+  }
+  assert.ok(screens > 3, "확인한 화면이 너무 적다");
 });
 
 test("용어 설명이 계약과 어긋나지 않는다", () => {
@@ -707,7 +741,10 @@ function cssBlocks(css: string, selector: string): string {
   const out: string[] = [];
   let at = 0;
   for (;;) {
-    const head = css.indexOf(selector + " {", at);
+    // 단독 선언과 그룹 선언을 모두 집는다.
+    const solo = css.indexOf(selector + " {", at);
+    const grouped = css.indexOf(selector + ",", at);
+    const head = solo < 0 ? grouped : grouped < 0 ? solo : Math.min(solo, grouped);
     if (head < 0) break;
     const tail = css.indexOf("}", head);
     if (tail < 0) break;
@@ -719,17 +756,43 @@ function cssBlocks(css: string, selector: string): string {
   return out.join(NEWLINE);
 }
 
-test("상세는 띄워서 보여 준다 — 흐름 안에 두면 옆 카드가 같이 길어진다", () => {
+test("설명은 접어 두는 패널이지 호버 툴팁이 아니다", () => {
+  // 오너 3차 판정: 호버 툴팁을 지우고 우측 설명 버튼으로 옮겼다.
   const css = readFileSync("styles/base.css", "utf8");
-  const more = cssBlocks(css, ".card-more");
-  assert.ok(more.length > 0, ".card-more 규칙이 없다");
-  assert.ok(more.includes("position: absolute"),
-    ".card-more 가 흐름 안에 있다 — 열릴 때 그 줄 카드가 전부 길어진다");
-  assert.ok(more.includes("z-index:"), ".card-more 에 z-index 가 없어 가려질 수 있다");
-  assert.ok(more.includes("pointer-events: none"), ".card-more 가 아래 카드의 클릭을 가로챈다");
-  // absolute 가 카드에 붙으려면 기준이 될 위치 맥락이 있어야 한다.
-  assert.ok(cssBlocks(css, ".card").includes("position: relative"), ".card 에 position: relative 가 없다");
-  assert.ok(cssBlocks(css, ".choice").includes("position: relative"), ".choice 에 position: relative 가 없다");
+  const dom = readFileSync("src/ui/dom.ts", "utf8");
+  assert.ok(!css.includes("card-more"), "죽은 툴팁 규칙이 남아 있다");
+  assert.ok(!dom.includes("card-more"), "툴팁을 아직 그리고 있다");
+  assert.ok(!css.includes(":hover .choice-more"), "선택지 호버 툴팁이 남아 있다");
+  // 2단 접힘과 화살표가 있어야 한다.
+  assert.ok(dom.includes("guidePanel"), "설명 패널을 그리지 않는다");
+  assert.ok(dom.includes("chevron()"), "화살표를 넣지 않는다");
+  assert.ok(cssBlocks(css, ".chev").includes("transform: rotate(45deg)"),
+    "아래를 가리키는 화살표가 아니다");
+  assert.ok(css.includes("guide-item[open]"), "열렸을 때 화살표가 뒤집히지 않는다");
+});
+
+test("설명 패널은 우측에 서고 좁은 화면에서는 본문 아래로 간다", () => {
+  const css = readFileSync("styles/base.css", "utf8");
+  assert.ok(cssBlocks(css, ".layout").includes("display: flex"), "좌우 배치가 없다");
+  assert.ok(cssBlocks(css, ".guides").includes("flex:"), "설명 패널 폭이 정해져 있지 않다");
+  // .guides 규칙이 들어 있는 **그 미디어 블록**을 찾는다. 첫 블록을 집으면 base 규칙을 본다.
+  const marker = "@media (max-width: 30rem)";
+  let mobile = "";
+  for (let at = css.indexOf(marker); at >= 0; at = css.indexOf(marker, at + 1)) {
+    const next = css.indexOf(marker, at + 1);
+    const chunk = css.slice(at, next < 0 ? css.length : next);
+    if (chunk.includes(".guides")) mobile = chunk;
+  }
+  assert.ok(mobile.length > 0, "좁은 화면용 .guides 규칙이 없다");
+  // 공백에 둔감하게 비교한다. "order:-1" 처럼 붙여 쓰면 그냥 통과해 버린다 (reviews/0046 F-6).
+  const WS = [" ", String.fromCharCode(9), String.fromCharCode(10), String.fromCharCode(13)];
+  const tight = (css: string) => WS.reduce((acc, ch) => acc.split(ch).join(""), css);
+  assert.ok(tight(mobile).includes(".layout{flex-direction:column"), "좁은 화면에서 세로로 쌓지 않는다");
+  // 게임 내용을 밀어내지 않도록 위로 끌어올리지 않는다.
+  const guidesMobile = mobile.slice(mobile.indexOf(".guides"), mobile.indexOf("}", mobile.indexOf(".guides")));
+  assert.ok(guidesMobile.length > 0, "좁은 화면용 .guides 블록을 못 찾았다");
+  assert.ok(!tight(guidesMobile).includes("order:-1"),
+    "좁은 화면에서 설명이 게임 위로 올라간다 — " + guidesMobile);
 });
 
 test("세로 배치에서 버튼이 칸을 채우지 않는다", () => {
@@ -822,12 +885,151 @@ test("폭발 설명은 터지는 적이 있을 때만, 그리고 모든 적에 �
   }
 });
 
-test("호버가 없는 기기에서도 상세를 읽을 수 있다", () => {
-  // 터치는 탭하면 카드가 바로 나간다. 호버로만 보여 주면 볼 기회가 아예 없다.
+test("설명을 읽는 데 호버가 필요하지 않다", () => {
+  // 터치는 호버가 없고 탭하면 카드가 바로 나간다. 호버에 기대면 볼 기회가 아예 없다
+  // (reviews/0043 필수 수정 3). 패널은 호버와 무관하게 늘 있다.
   const css = readFileSync("styles/base.css", "utf8");
-  const at = css.indexOf("@media (hover: none)");
-  assert.ok(at >= 0, "호버 없는 기기를 위한 규칙이 없다");
-  const block = css.slice(at, css.indexOf("}", css.indexOf(".choice-more", at)));
-  assert.ok(block.includes("display: block"), "호버 없는 기기에서 상세가 숨겨진 채다");
-  assert.ok(block.includes("position: static"), "호버 없는 기기에서도 띄워 두면 다른 것을 가린다");
+  const dom = readFileSync("src/ui/dom.ts", "utf8");
+  assert.ok(dom.includes("guidePanel"), "설명 패널이 없다");
+  // 패널을 여는 데 :hover 가 걸려 있으면 안 된다.
+  for (const sel of [".guides", ".guide", ".guide-item", ".guide-text"]) {
+    assert.ok(!css.includes(sel + ":hover"), sel + " 가 호버에 묶여 있다");
+  }
+  assert.ok(!css.includes("@media (hover"), "설명이 호버 가능 여부에 따라 갈린다");
+  // summary 는 기본으로 키보드·터치 모두에서 열린다. 최소 터치 영역만 확인한다.
+  assert.ok(cssBlocks(css, ".guide-head").includes("min-height: var(--tap)"),
+    "설명 묶음 버튼이 최소 터치 영역을 못 지킨다");
+});
+
+test("손패 앞면에는 방향 문장이 들어가지 않는다", () => {
+  // brief/describe 를 따로 시험하는 것만으로는 **어느 쪽을 쓰는지** 잡지 못한다.
+  // 실제 뷰모델이 내놓는 손패 문자열을 본다 (오너 3차 판정: 앞면은 "차폐 방벽 5").
+  const { game, id } = fresh(101);
+  let guard = 0;
+  let seen = 0;
+  while (guard++ < 400) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const current = view(game);
+    for (const card of current.hand) {
+      seen++;
+      for (const phrase of ["나에게", "적 하나에게", "적 전체에게", "준다", "부여한다", "뽑는다"]) {
+        assert.ok(!card.detail.includes(phrase),
+          card.name + ": 앞면에 문장 형이 들어갔다 — " + card.detail);
+      }
+      assert.ok(card.detail.length > 0, card.name + ": 앞면이 비었다");
+    }
+    const action = current.actions[0];
+    if (action === undefined) break;
+    if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+  }
+  assert.ok(seen > 10, "확인한 손패가 너무 적다: " + seen);
+});
+
+test("숫자 뒤 조사가 끝자리에 맞는다", () => {
+  // "방벽 5을" 처럼 틀리면 바로 눈에 걸린다. 끝자리 소리의 받침 유무로 갈린다.
+  const expected: Record<number, string> = {
+    0: "을", 1: "을", 2: "를", 3: "을", 4: "를",
+    5: "를", 6: "을", 7: "을", 8: "을", 9: "를",
+    10: "을", 12: "를", 13: "을", 15: "를", 99: "를",
+  };
+  for (const [raw, mark] of Object.entries(expected)) {
+    const amount = Number(raw);
+    const line = describe({ kind: "barrier", target: "self", amount });
+    assert.ok(line.includes(amount + mark + " 부여한다"),
+      amount + " 뒤 조사가 틀렸다 — " + line);
+  }
+  // 선언된 모든 효과에서 숫자 바로 뒤가 올바른 조사여야 한다.
+  for (const card of campaign.cards) {
+    for (const effect of [...card.effects, ...card.upgraded]) {
+      if (effect.kind === "draw") continue;
+      const line = describe(effect);
+      const want = expected[effect.amount % 10];
+      assert.ok(want === undefined || line.includes(effect.amount + want),
+        card.id + ": 조사가 틀렸다 — " + line);
+    }
+  }
+});
+
+test("설명은 보강본의 수치를 보여 준다", () => {
+  // 패널이 카드 ID 만 보고 기본 effects 를 쓰면 배기+ 가 "피해 6" 으로 나온다
+  // (reviews/0046 F-1). 휴식에서 실제로 보강한 뒤 확인한다.
+  let checked = 0;
+  for (const seed of [1, 7, 101, 20261230]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    let upgradedCard: string | undefined;
+    let picked: string | undefined;
+    while (guard++ < 3000) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+      const current = view(game, picked === undefined ? {} : { picked });
+      // 2체 전투에서는 대상 지정 2단계를 거쳐야 카드를 낼 수 있다.
+      if (current.screen === "battle" && picked === undefined && current.actions.length === 1) {
+        const needsTarget = current.hand.find(c => c.playable);
+        if (needsTarget !== undefined) { picked = needsTarget.key; continue; }
+      }
+
+      // 보강을 마쳤으면 그 카드가 설명에서 보강 수치로 나와야 한다.
+      if (upgradedCard !== undefined) {
+        const cards = current.guides.find(g => g.key === "cards");
+        if (cards !== undefined) {
+          const item = cards.items.find(i => i.key === upgradedCard + "+");
+          if (item !== undefined) {
+            checked++;
+            const card = campaign.cards.find(c => c.id === upgradedCard)!;
+            assert.ok(item.name.endsWith("+"), "보강본 이름에 + 가 없다 — " + item.name);
+            assert.ok(item.text.includes(describeAll(card.upgraded)),
+              upgradedCard + "+: 보강 수치가 아니다 — " + item.text);
+            assert.ok(!item.text.includes(describeAll(card.effects)),
+              upgradedCard + "+: 기본 수치가 섞였다 — " + item.text);
+            assert.ok(!item.text.includes("보강하면"),
+              upgradedCard + "+: 기본 전용 문장이 붙었다 — " + item.text);
+          }
+        }
+      }
+
+      // 분기에서는 휴식을 고르고, 휴식에서는 보강을 고른다.
+      let move = current.actions[0];
+      const rest = current.actions.find(a => a.key.endsWith(":rest"));
+      if (rest !== undefined) move = rest;
+      if (current.screen === "rest") {
+        const upgrade = current.actions.find(a => {
+          const raw = a.move as { type: string; action?: string; card?: string };
+          return raw.type === "rest_choose" && raw.action === "upgrade";
+        });
+        if (upgrade !== undefined) {
+          const raw = upgrade.move as { card?: string };
+          const held = game.snapshot()!.deck.find(h => h.id === raw.card);
+          upgradedCard = held?.card;
+          move = upgrade;
+        }
+      }
+      if (move === undefined) break;
+      if (!game.dispatch({ ...move.move, id: id() } as RunCommand)) break;
+      picked = undefined;
+    }
+  }
+  assert.ok(checked > 0, "보강한 카드를 설명에서 한 번도 확인하지 못했다");
+});
+
+test("같은 카드의 기본본과 보강본은 설명에서 따로 선다", () => {
+  // 키를 ID 로만 잡으면 둘 중 하나가 지워진다.
+  const card = campaign.cards[0]!;
+  const base = { card: card.id, upgraded: false };
+  const up = { card: card.id, upgraded: true };
+  // guidesFor 는 내부 함수라 buildView 를 통해 본다 — 덱에 둘을 함께 넣은 상태를 만든다.
+  const { game } = fresh(101);
+  const snapshot = game.snapshot()!;
+  const mixed = { ...snapshot, deck: [
+    { id: "x1", card: base.card, upgraded: false },
+    { id: "x2", card: up.card, upgraded: true },
+  ] } as Snapshot;
+  const cards = buildView(mixed, campaign).guides.find(g => g.key === "cards");
+  assert.ok(cards !== undefined, "카드 설명이 없다");
+  assert.ok(cards.items.some(i => i.key === card.id), "기본본이 없다");
+  assert.ok(cards.items.some(i => i.key === card.id + "+"), "보강본이 없다");
+  const baseItem = cards.items.find(i => i.key === card.id)!;
+  const upItem = cards.items.find(i => i.key === card.id + "+")!;
+  assert.notEqual(baseItem.text, upItem.text, "기본본과 보강본 설명이 같다");
 });

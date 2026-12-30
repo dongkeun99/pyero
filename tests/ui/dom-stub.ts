@@ -1,0 +1,107 @@
+/**
+ * paint() 를 node 에서 돌리기 위한 **최소 DOM 대역**.
+ *
+ * 이것은 브라우저가 아니다. 레이아웃·CSS·실제 포커스는 흉내 내지 않는다.
+ * 잡으려는 것은 하나다 — **paint 가 무엇을 만들고 무엇을 안 만드는가.**
+ * 소스 문자열 검사로는 "함수는 있는데 호출하지 않는" 경우를 못 잡는다
+ * (reviews/0046 F-6: layout.append(guidePanel(...)) 를 통째로 지워도 시험이 통과했다).
+ *
+ * 브라우저에서만 확인되는 것(폭·겹침·스크롤·실제 포커스 이동)은 여전히 실측이 필요하다.
+ */
+
+export type StubNode = {
+  tag: string;
+  className: string;
+  textContent: string;
+  id: string;
+  type: string;
+  tabIndex: number;
+  disabled: boolean;
+  open: boolean;
+  readonly dataset: Record<string, string>;
+  readonly style: Record<string, string>;
+  readonly attrs: Record<string, string>;
+  readonly children: StubNode[];
+  readonly listeners: Record<string, (() => void)[]>;
+  childElementCount: number;
+  append(...nodes: StubNode[]): void;
+  replaceChildren(...nodes: StubNode[]): void;
+  setAttribute(name: string, value: string): void;
+  getAttribute(name: string): string | null;
+  addEventListener(name: string, fn: () => void): void;
+  focus(): void;
+  querySelector(selector: string): StubNode | null;
+  querySelectorAll(selector: string): StubNode[];
+};
+
+/** ".a" · "tag" · ".a, .b" 만 지원한다. 그 이상이 필요하면 대역이 아니라 브라우저가 필요하다. */
+function matches(node: StubNode, selector: string): boolean {
+  return selector.split(",").map(s => s.trim()).filter(s => s.length > 0).some(one => {
+    if (one.startsWith(".")) return node.className.split(" ").includes(one.slice(1));
+    if (one.startsWith("#")) return node.id === one.slice(1);
+    return node.tag === one;
+  });
+}
+
+function walk(node: StubNode, out: StubNode[]): void {
+  for (const child of node.children) { out.push(child); walk(child, out); }
+}
+
+/** paint 가 `instanceof HTMLElement` 로 거르므로 대역도 생성자를 가져야 한다. */
+export class StubElement {}
+
+export function makeNode(tag: string): StubNode {
+  const node: StubNode = Object.assign(new StubElement(), {
+    tag, className: "", textContent: "", id: "", type: "", tabIndex: 0,
+    disabled: false, open: false,
+    dataset: {}, style: {}, attrs: {}, children: [], listeners: {},
+    childElementCount: 0,
+    append(...nodes: StubNode[]) {
+      for (const child of nodes) { node.children.push(child); }
+      node.childElementCount = node.children.filter(c => c.tag !== "#text").length;
+    },
+    replaceChildren(...nodes: StubNode[]) {
+      node.children.length = 0;
+      node.append(...nodes);
+    },
+    setAttribute(name: string, value: string) { node.attrs[name] = value; },
+    getAttribute(name: string) { return node.attrs[name] ?? null; },
+    addEventListener(name: string, fn: () => void) { (node.listeners[name] ??= []).push(fn); },
+    focus() { /* 대역에서는 포커스를 흉내 내지 않는다 */ },
+    querySelector(selector: string): StubNode | null {
+      const all: StubNode[] = [];
+      walk(node, all);
+      return all.find(n => matches(n, selector)) ?? null;
+    },
+    querySelectorAll(selector: string): StubNode[] {
+      const all: StubNode[] = [];
+      walk(node, all);
+      return all.filter(n => matches(n, selector));
+    },
+  }) as StubNode;
+  return node;
+}
+
+/** 재귀로 모은 텍스트. 브라우저의 textContent 와 같은 성질이다. */
+export function textOf(node: StubNode): string {
+  if (node.tag === "#text") return node.textContent;
+  return node.textContent + node.children.map(textOf).join("");
+}
+
+/** paint 가 쓰는 전역을 깔아 둔다. 끝나면 돌려준 함수로 치운다. */
+export function installDom(): () => void {
+  const globals = globalThis as unknown as Record<string, unknown>;
+  const had = Object.prototype.hasOwnProperty.call(globals, "document");
+  const previous = globals["document"];
+  const hadEl = Object.prototype.hasOwnProperty.call(globals, "HTMLElement");
+  const previousEl = globals["HTMLElement"];
+  globals["document"] = {
+    createElement: (tag: string) => makeNode(tag),
+    createTextNode: (text: string) => { const n = makeNode("#text"); n.textContent = text; return n; },
+  };
+  globals["HTMLElement"] = StubElement;
+  return () => {
+    if (had) globals["document"] = previous; else delete globals["document"];
+    if (hadEl) globals["HTMLElement"] = previousEl; else delete globals["HTMLElement"];
+  };
+}
