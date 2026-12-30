@@ -376,7 +376,10 @@ body {
   .card { flex-basis: 100%; }
   /* 세로 배치에서도 .btn 의 flex-grow 가 높이로 작동한다. 내용 높이에 맞춘다. */
   .actions { flex-direction: column; align-items: stretch; }
-  .actions > .btn { flex: 0 0 auto; }
+  /* 세로 배치에서 flex-grow 는 높이로 작동한다. .choice 래퍼가 생긴 뒤
+     이 규칙이 .btn 에만 걸려 빠져나갔다 — 래퍼도 함께 묶는다. */
+  .actions > .btn,
+  .actions > .choice { flex: 0 0 auto; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -413,10 +416,19 @@ body {
 /* 카드 상세 — 호버와 포커스 둘 다에서 펼친다. 터치에는 호버가 없으므로
    DOM 에는 항상 두고 CSS 로만 감춘다 (보조기기는 aria-describedby 로 읽는다). */
 .card { position: relative; flex-direction: column; }
+/* 상세는 **띄운다.** 흐름 안에 두면 열릴 때 그 줄의 카드가 전부 같이 길어진다
+   (오너 2차 판정). absolute 라 열고 닫아도 옆 카드 높이가 변하지 않는다. */
 .card-more {
   display: none;
-  margin-top: 0.3rem;
+  position: absolute;
+  top: calc(100% + 0.3rem);
+  left: 0;
+  right: 0;
+  z-index: 20;
+  /* 아래 카드·선택지를 덮으므로 클릭을 가로채면 안 된다. 포인터는 통과시킨다. */
+  pointer-events: none;
   padding: 0.55rem 0.7rem;
+  box-shadow: 0 6px 18px rgb(0 0 0 / 55%);
   background: var(--base);
   border: 1px solid var(--panel-edge);
   border-left: 3px solid var(--rust-dim);
@@ -452,8 +464,11 @@ body {
 }
 
 /* 선택지 상세 — 보상·휴식은 고르면 되돌릴 수 없으므로 고르기 전에 읽힌다 */
-.choice { display: flex; flex-direction: column; flex: 1 1 14rem; }
-.choice-more { margin-top: 0.3rem; }
+/* .choice 는 버튼을 감싸기만 한다. 세로 flex 라서 안쪽 .btn 의 `flex: 1 1 12rem` 이
+   **높이로** 작동해 버튼이 칸을 가득 채웠다 (오너 2차 판정: "턴 종료 세로가 너무 길다"). */
+.choice { position: relative; display: flex; flex-direction: column; flex: 1 1 14rem; }
+.choice > .btn { flex: 0 0 auto; }
+.choice-more { top: calc(100% + 0.3rem); }
 .choice:hover .choice-more,
 .choice:focus-within .choice-more { display: block; }
 .topbar-warn {
@@ -461,4 +476,17 @@ body {
   margin: 0.15rem 0 0;
   color: var(--warn);
   font-size: 0.85rem;
+}
+
+/* 터치에는 호버가 없다. 탭하면 카드가 바로 나가므로 상세를 볼 기회가 없어진다.
+   세로 모바일은 카드가 한 줄에 한 장이라 흐름에 둬도 옆 카드를 밀지 않는다. */
+@media (hover: none) {
+  .card-more,
+  .choice-more {
+    display: block;
+    position: static;
+    box-shadow: none;
+    pointer-events: auto;
+    margin-top: 0.3rem;
+  }
 }

@@ -1,6 +1,6 @@
 {
   "actor": "claude",
-  "taskId": "m0-ui-clarity",
+  "taskId": "m0-ui-layout",
   "paths": [
     "src/ui",
     "src/content/text/ko.ts",
@@ -8,9 +8,9 @@
     "index.html",
     "tests/ui",
     "locks/claude.lock.json",
-    "reviews/0039-ui-clarity-claude.md",
-    "reviews/0041-ui-clarity-claude.md"
+    "reviews/0042-ui-layout-claude.md",
+    "reviews/0044-ui-layout-claude.md"
   ],
-  "createdAt": "2026-12-30T10:00:00Z",
-  "expiresAt": "2026-12-31T10:00:00Z"
+  "createdAt": "2026-12-30T11:00:00Z",
+  "expiresAt": "2026-12-31T11:00:00Z"
 }

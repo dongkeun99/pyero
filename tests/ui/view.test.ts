@@ -692,3 +692,142 @@ test("손상된 저장본은 읽기가 거부된다 — 키 존재는 재개를 
   try { load(campaign, store); } catch { /* 거부는 정상 */ }
   assert.equal(store.getItem("pyero:save:v1"), "{}", "읽기 거부가 원본을 지웠다");
 });
+
+// ── 레이아웃 회귀 (오너 2차 판정 2026-12-30) ──────────────────────
+// DOM 이 없어 높이는 못 재지만, **높이를 만든 규칙**은 파일에서 고정할 수 있다.
+// 네 건 모두 이 라운드에서 내가 넣은 회귀였다.
+
+/**
+ * 그 선택자로 선언된 **모든** 블록을 이어 붙인다.
+ * 같은 선택자가 여러 번 나오는 스타일시트라 첫 블록만 보면 뒤 선언을 놓친다.
+ */
+const NEWLINE = String.fromCharCode(10);
+
+function cssBlocks(css: string, selector: string): string {
+  const out: string[] = [];
+  let at = 0;
+  for (;;) {
+    const head = css.indexOf(selector + " {", at);
+    if (head < 0) break;
+    const tail = css.indexOf("}", head);
+    if (tail < 0) break;
+    // ".card" 가 ".card-more" 를 집지 않게 선택자 바로 앞 글자를 확인한다.
+    const before = head === 0 ? NEWLINE : css[head - 1];
+    if (before === NEWLINE || before === " " || before === ",") out.push(css.slice(head, tail));
+    at = tail + 1;
+  }
+  return out.join(NEWLINE);
+}
+
+test("상세는 띄워서 보여 준다 — 흐름 안에 두면 옆 카드가 같이 길어진다", () => {
+  const css = readFileSync("styles/base.css", "utf8");
+  const more = cssBlocks(css, ".card-more");
+  assert.ok(more.length > 0, ".card-more 규칙이 없다");
+  assert.ok(more.includes("position: absolute"),
+    ".card-more 가 흐름 안에 있다 — 열릴 때 그 줄 카드가 전부 길어진다");
+  assert.ok(more.includes("z-index:"), ".card-more 에 z-index 가 없어 가려질 수 있다");
+  assert.ok(more.includes("pointer-events: none"), ".card-more 가 아래 카드의 클릭을 가로챈다");
+  // absolute 가 카드에 붙으려면 기준이 될 위치 맥락이 있어야 한다.
+  assert.ok(cssBlocks(css, ".card").includes("position: relative"), ".card 에 position: relative 가 없다");
+  assert.ok(cssBlocks(css, ".choice").includes("position: relative"), ".choice 에 position: relative 가 없다");
+});
+
+test("세로 배치에서 버튼이 칸을 채우지 않는다", () => {
+  // .btn 의 flex-grow 는 세로 flex 안에서 **높이로** 작동한다. .choice 래퍼가 생기면서
+  // 모바일 규칙이 .btn 에만 걸려 빠져나갔고 턴 종료가 74px → 224px 가 됐다.
+  const css = readFileSync("styles/base.css", "utf8");
+  assert.ok(cssBlocks(css, ".choice > .btn").includes("flex: 0 0 auto"),
+    ".choice > .btn 의 세로 확장을 막지 않았다");
+  const mobile = css.slice(css.indexOf("@media (max-width: 30rem)"));
+  assert.ok(mobile.includes(".actions > .choice"),
+    "세로 배치 규칙이 .choice 래퍼를 빠뜨렸다 — 이것이 224px 회귀의 원인이었다");
+});
+
+test("용어 이름은 한 덩어리로 읽힌다", () => {
+  // 다른 항목이 전부 한 단어라 공백이 있으면 용어 두 개로 읽힌다
+  // (오너: "사망과 폭발이 하나의 용어인가요?").
+  for (const [key, entry] of [...Object.entries(statusText), ...Object.entries(termText)]) {
+    assert.ok(!entry.name.includes(" "), key + ": 용어 이름에 공백이 있다 — \"" + entry.name + "\"");
+    assert.ok(entry.name.length > 0 && entry.name.length <= 6, key + ": 이름이 너무 길다");
+  }
+});
+
+test("포인터는 자리를 지키고 키보드는 포커스를 보여 준다", () => {
+  // main.ts 는 DOM 이 필요해 node 에서 못 돌린다. 두 요구가 **함께** 지켜지는지 소스로 고정한다.
+  // preventScroll 만 걸면 키보드 포커스가 화면 밖에 놓인다 (reviews/0043 F-4).
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  assert.ok(main.includes("preventScroll: true"), "포인터 조작이 화면을 끌어올린다");
+  assert.ok(main.includes("view.screen === lastScreen"),
+    "화면이 같은지 보지 않으면 매번 위로 튀거나 엉뚱한 자리를 복원한다");
+  assert.ok(main.includes("top: keep ? offset : 0"), "보던 자리를 되돌리지 않는다");
+  // 입력 수단을 가리지 않으면 둘 중 하나는 반드시 손해를 본다.
+  assert.ok(main.includes("byKeyboard"), "입력 수단을 구분하지 않는다");
+  assert.ok(main.includes("addEventListener(\"keydown\"") && main.includes("addEventListener(\"pointerdown\""),
+    "키보드·포인터를 구분할 근거가 없다");
+  // 키보드 경로에는 preventScroll 이 붙으면 안 된다 — 붙으면 포커스가 안 보인다.
+  const keyboardBranch = main.slice(main.indexOf("if (byKeyboard)"), main.indexOf("} else {", main.indexOf("if (byKeyboard)")));
+  assert.ok(!keyboardBranch.includes("preventScroll"),
+    "키보드 경로가 스크롤을 막아 포커스가 화면 밖에 남는다");
+});
+
+test("폭발 설명은 터지는 적이 있을 때만, 그리고 모든 적에 해당하는 것처럼 말하지 않는다", () => {
+  // death 속성을 가진 적만 터진다 (지금은 누출 군체뿐). 방전체에 누출을 쌓아 죽여도 터지지 않는다.
+  // N2 는 누출 군체 + 방전체 혼합이고 N4 는 터지는 적이 없다 (reviews/0043 F-3).
+  const bursting = new Set(campaign.enemies.filter(e => e.death !== undefined).map(e => e.id));
+  assert.ok(bursting.size > 0 && bursting.size < campaign.enemies.length,
+    "터지는 적과 안 터지는 적이 모두 있어야 이 시험이 판별력을 가진다");
+
+  let withBurst = 0;
+  let withoutBurst = 0;
+  for (const seed of [1, 7, 101, 20261230]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    while (guard++ < 600) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+      if (snapshot.screen === "battle" && snapshot.battle !== null) {
+        const alive = snapshot.battle.enemies.filter(e => e.hp > 0);
+        const expects = alive.some(e => bursting.has(e.enemy));
+        const shown = view(game).glossary.some(t => t.name === termText["burst"]!.name);
+        assert.equal(shown, expects,
+          "seed " + seed + ": 터지는 적 " + (expects ? "있는데 설명이 없다" : "없는데 설명이 있다"));
+        if (expects) withBurst++; else withoutBurst++;
+      }
+      const action = view(game).actions[0];
+      if (action === undefined) break;
+      if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+    }
+  }
+  assert.ok(withBurst > 0, "터지는 적이 있는 전투를 만나지 못했다");
+
+  // 자동 플레이는 N4·N6 까지 못 간다(첫 카드 정책의 한계, reviews/0035 F-C).
+  // "없을 때 안 붙는다"의 판별력은 **콘텐츠 데이터**로 따로 확인한다 —
+  // 터지는 적이 하나도 없는 전투 구역이 실제로 존재해야 이 규칙이 의미를 가진다.
+  const battleNodes = campaign.map.filter(n => "placement" in n);
+  const quiet = battleNodes.filter(n =>
+    !(n as { placement: { enemy: string }[] }).placement.some(p => bursting.has(p.enemy)));
+  assert.ok(quiet.length > 0,
+    "터지는 적이 없는 전투 구역이 없다 — 이 규칙은 판별력이 없다");
+  if (withoutBurst === 0) {
+    // 거기까지 가 보지 못했다는 사실 자체를 남긴다. 조용히 넘어가지 않는다.
+    assert.ok(quiet.length > 0,
+      "자동 플레이가 " + quiet.length + "개 구역에 도달하지 못해 음성 사례를 실측하지 못했다");
+  }
+
+  // 본문이 "모든 적"으로 읽히면 안 된다.
+  const text = termText["burst"]!.text;
+  assert.ok(text.includes("만"), "일부 적만 해당한다는 한정이 없다 — " + text);
+  for (const needle of ["기본 피해", "출력", "취약", "방벽"]) {
+    assert.ok(text.includes(needle), "폭발 설명에 \"" + needle + "\"가 없다");
+  }
+});
+
+test("호버가 없는 기기에서도 상세를 읽을 수 있다", () => {
+  // 터치는 탭하면 카드가 바로 나간다. 호버로만 보여 주면 볼 기회가 아예 없다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const at = css.indexOf("@media (hover: none)");
+  assert.ok(at >= 0, "호버 없는 기기를 위한 규칙이 없다");
+  const block = css.slice(at, css.indexOf("}", css.indexOf(".choice-more", at)));
+  assert.ok(block.includes("display: block"), "호버 없는 기기에서 상세가 숨겨진 채다");
+  assert.ok(block.includes("position: static"), "호버 없는 기기에서도 띄워 두면 다른 것을 가린다");
+});

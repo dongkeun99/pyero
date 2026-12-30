@@ -26,6 +26,16 @@ let picked: string | undefined;
 let saveNote: string | undefined;
 /** "메인으로"를 한 번 눌러 확인을 기다리는 중인지. 두 번째 누름이 확정이다. */
 let leaving = false;
+/** 직전에 그린 화면 종류. 같은 화면이면 스크롤 위치를 지킨다. */
+let lastScreen: string | undefined;
+/**
+ * 직전 조작이 키보드였는지. **포커스를 보이게 할지와 자리를 지킬지가 여기서 갈린다** —
+ * 마우스 사용자는 보던 자리가 중요하고, 키보드 사용자는 포커스가 **보이는** 것이 중요하다
+ * (§6.3 "보이는 focus", reviews/0043 F-4). preventScroll 만 걸면 포커스가 화면 밖에 놓인다.
+ */
+let byKeyboard = false;
+addEventListener("keydown", () => { byKeyboard = true; }, true);
+addEventListener("pointerdown", () => { byKeyboard = false; }, true);
 /** 되돌린 뒤 한 번만 띄우는 안내. */
 let undoNote: string | undefined;
 
@@ -66,7 +76,10 @@ function saveState(): SaveState {
 
 function renderPanel(spec: PanelSpec): HTMLElement {
   const panel = el("section", `panel panel--${spec.kind}`);
-  panel.append(el("h2", "panel-title", spec.title));
+  const heading = el("h2", "panel-title", spec.title);
+  // 타이틀·오류 화면도 포커스를 받을 자리가 필요하다 (reviews/0043 F-4).
+  heading.tabIndex = -1;
+  panel.append(heading);
   for (const paragraph of spec.body) panel.append(el("p", "panel-body", paragraph));
   if (spec.repro !== undefined) {
     const repro = el("pre", "repro", spec.repro);
@@ -172,8 +185,12 @@ const handlers: Handlers = {
     leaving = false;
     picked = undefined;
     undoNote = undefined;
+    lastScreen = undefined;
     game = undefined;
     boot();
+    // 타이틀은 새 화면이다. 위에서 시작하고 포커스를 제목에 둔다 (reviews/0043 F-4).
+    window.scrollTo({ top: 0, behavior: "auto" });
+    document.querySelector<HTMLElement>(".panel-title")?.focus();
   },
 };
 
@@ -189,11 +206,24 @@ function render(): void {
   const live: Handlers = undoDepth(game) > 0 ? handlers : withoutUndo;
   void _hidden;
   const warning = leaving ? leaveWarning() : undefined;
+  // 화면을 통째로 다시 그리므로 스크롤이 날아간다. **같은 화면 안의 수**라면 보던 자리를 지킨다
+  // (오너 2차 판정: "카드 클릭 시 최상단으로 이동"). 화면이 바뀌면 위에서 시작하는 게 맞다.
+  const keep = view.screen === lastScreen;
+  const offset = window.scrollY;
   const focusTarget = paint(host, view, live, leaving, warning);
+  lastScreen = view.screen;
   if (undoNote !== undefined) host.append(el("p", "screen-note", undoNote));
   if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));
   // 화면이 통째로 갈려 포커스가 body 로 떨어진다. 제목(대상 선택 중이면 첫 대상)으로 되돌린다.
-  focusTarget?.focus();
+  // preventScroll 로 **포커스는 옮기되 화면은 움직이지 않는다** — 둘은 별개다.
+  if (byKeyboard) {
+    // 키보드: 브라우저가 포커스 대상을 **최소한으로** 끌어온다. 보이지 않는 포커스는 없느니만 못하다.
+    focusTarget?.focus();
+  } else {
+    // 포인터: 포커스는 옮기되 화면은 움직이지 않는다. 같은 화면이면 보던 자리를 되돌린다.
+    focusTarget?.focus({ preventScroll: true });
+    window.scrollTo({ top: keep ? offset : 0, behavior: "auto" });
+  }
   // 제목은 포커스가 읽어 주므로 live 에는 **변경분만** 보낸다 (reviews/0034 F-2).
   const notes = [
     picked === undefined ? "" : "카드를 골랐다. 대상을 고르거나 같은 카드를 다시 눌러 취소한다.",
