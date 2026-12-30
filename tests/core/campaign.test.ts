@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFileSync } from "node:fs";
+import { canonical, fingerprint } from "../../src/core/hash.ts";
 import { createRun, startCommand, type RunCommand } from "../../src/core/map.ts";
 import { replayRun } from "../../src/core/replay.ts";
-import { load, save, saveKey } from "../../src/core/save.ts";
+import { load, save, saveKey, SaveError } from "../../src/core/save.ts";
 import { campaign as c } from "../_fixtures/campaign.ts";
 
 function memory() {
@@ -80,20 +81,65 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
   });
 }
 
-test("frozen v1 reload and non-destructive refusal", () => {
-  const original = readFileSync(new URL("../_fixtures/save-v1.json", import.meta.url), "utf8");
+const frozen = readFileSync(new URL("../_fixtures/save-v1.json", import.meta.url), "utf8");
+
+test("schema v1 reload preserves the frozen payload", () => {
+  const { checksum, ...old } = JSON.parse(frozen);
+  assert.equal(checksum, fingerprint(canonical(old)));
+  assert.equal(old.engineVersion, "m0-2b-v1");
   const store = memory();
-  store.setItem(saveKey, original);
+  const fresh = createRun(c);
+  assert.ok(fresh.dispatch(startCommand(c, 11, "start")));
+  save(c, store, fresh, old.savedAt);
+  const original = store.getItem(saveKey)!;
+  assert.deepEqual(JSON.parse(original).payload, old.payload);
   const run = load(c, store)!;
   save(c, store, run, "later");
   assert.deepEqual(load(c, store)?.snapshot(), run.snapshot());
-  for (const bad of [original.replace('"schemaVersion":1', '"schemaVersion":2'), original.replace("c01", "c99")]) {
-    store.setItem(saveKey, bad);
-    assert.throws(() => load(c, store));
-    assert.throws(() => save(c, store, run, "later"));
-    assert.equal(store.getItem(saveKey), bad);
-    assert.equal(store.getItem(saveKey + ":backup"), original);
+  assert.equal(store.getItem(saveKey + ":backup"), original);
+});
+
+const future = '{"gameId":"pyero","schemaVersion":2}';
+
+test("load distinguishes version mismatch from damage without writing", () => {
+  const store = memory();
+  const run = createRun(c);
+  assert.ok(run.dispatch(startCommand(c, 12, "new")));
+  save(c, store, run, "now");
+  const current = store.getItem(saveKey)!;
+  for (const [text, code] of [
+    [frozen, "version_mismatch"], [future, "version_mismatch"],
+    [current.replace("c01", "c99"), "damaged"], ["{", "damaged"], ["null", "damaged"],
+  ] as const) {
+    store.setItem(saveKey, text);
+    assert.throws(() => load(c, store), error => error instanceof SaveError && error.code === code);
+    assert.equal(store.getItem(saveKey), text);
+    assert.equal(store.getItem(saveKey + ":backup"), null);
   }
+});
+
+test("new run replaces old engine, future schema and damaged saves with verbatim backup", () => {
+  const run = createRun(c);
+  assert.ok(run.dispatch(startCommand(c, 12, "new")));
+  for (const text of [frozen, future, " {broken\n", ""]) {
+    const store = memory();
+    store.setItem(saveKey, text);
+    save(c, store, run, "now");
+    assert.deepEqual(load(c, store)?.record(), run.record());
+    assert.equal(store.getItem(saveKey + ":backup"), text);
+  }
+});
+
+test("failed backup leaves the old primary intact", () => {
+  const store = memory();
+  store.setItem(saveKey, frozen);
+  const run = createRun(c);
+  assert.ok(run.dispatch(startCommand(c, 12, "new")));
+  assert.throws(() => save(c, { ...store, setItem(key, value) {
+    if (key === saveKey + ":backup") throw new Error("quota");
+    store.setItem(key, value);
+  } }, run, "now"), /quota/);
+  assert.equal(store.getItem(saveKey), frozen);
 });
 
 test("branch skip and heal clamp leave reward RNG untouched", () => {

@@ -52,10 +52,51 @@ test("tick both sides only once, owner decay, barriers and fixed boss transition
   assert.equal(s.streams.combat.draws, 2);
   assert.equal(s.energy, 7);
   assert.equal(s.zones.hand.length, 1);
-  assert.equal(s.barrier, 0);
-  assert.equal(a.barrier, 0);
+  assert.equal(s.barrier, 92);
+  assert.equal(a.barrier, 12);
   assert.deepEqual(rows.filter(x => x.event === "damage:dealt").map(x => [x["damage"], x["absorbed"]]),
     [[2, 0], [3, 0], [4, 4], [4, 4]]);
+});
+
+function barrierBattle(damage = 0) {
+  const config = structuredClone(battle);
+  config.cards[0]!.effects = [{ kind: "barrier", target: "self", amount: 5 }];
+  config.enemies[0]!.pattern = { mode: "cycle", actions: [{
+    id: "brace", effects: [{ kind: "barrier", target: "self", amount: 3 }, attack(damage, "player")],
+  }] };
+  const game = createEngine(config);
+  assert.ok(game.dispatch(start));
+  return (turn: number) => {
+    const card = game.snapshot()!.zones.hand[0]!;
+    assert.ok(game.dispatch({ type: "play_card", id: "p" + turn, card, target: "unitA" }));
+    assert.ok(game.dispatch({ type: "end_turn", id: "e" + turn }));
+    return game.snapshot()!;
+  };
+}
+
+test("player barrier survives the next player turn start", () => {
+  const nextTurn = barrierBattle();
+  assert.equal(nextTurn(1).barrier, 5);
+});
+
+test("enemy barrier survives its next turn and stacks", () => {
+  const nextTurn = barrierBattle();
+  assert.equal(nextTurn(1).enemies[0]!.barrier, 3);
+  assert.equal(nextTurn(2).enemies[0]!.barrier, 6);
+});
+
+test("attack consumes only absorbed barrier and excess reaches HP", () => {
+  const partial = barrierBattle(3)(1);
+  assert.equal(partial.barrier, 2);
+  assert.equal(partial.hp, battle.playerHp);
+  const excess = barrierBattle(7)(1);
+  assert.equal(excess.barrier, 0);
+  assert.equal(excess.hp, battle.playerHp - 2);
+});
+
+test("player barrier accumulates across three turns", () => {
+  const nextTurn = barrierBattle();
+  assert.deepEqual([1, 2, 3].map(turn => nextTurn(turn).barrier), [5, 10, 15]);
 });
 
 test("dead source and target cancel, all resolves live slots, intent death skips next roll", () => {

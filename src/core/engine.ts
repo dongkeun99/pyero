@@ -4,7 +4,7 @@ import { resolve } from "./combat.ts";
 import type { Battle, BattleState, Command, Effect, Pattern, Row, Start } from "./types.ts";
 export type { Battle, BattleState, Command } from "./types.ts";
 
-export const engineVersion = "m0-2b-v1";
+export const engineVersion = "m0-2b-v2";
 export const validId = (id: string) => typeof id === "string" && id.trim().length > 0;
 const validIds = (ids: string[]) => Array.isArray(ids) && Array.from(ids).every(validId)
   && new Set(ids).size === ids.length;

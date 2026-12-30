@@ -69,11 +69,6 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
     decay(a, "weak");
     decay(a, "vulnerable");
   }
-  function clearBarrier(a: Unit) {
-    if (!a.hp || !a.barrier) return;
-    log("barrier:clear", { actor: name(a), before: a.barrier });
-    a.barrier = 0;
-  }
   function hit(target: Unit, source: string, base: number, attacker?: Unit) {
     const before = target.hp;
     let damage = base;
@@ -168,7 +163,6 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
   }
   function startTurn() {
     enter("player_turn_start");
-    clearBarrier(s);
     s.energy = rules.energy;
     log("energy:reset", { energy: s.energy });
     draw(rules.draw);
@@ -241,7 +235,6 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
   exit();
   enter("enemy_turn_start");
   if (probe?.stopAtEnemyStart) return checkpoint();
-  for (const enemy of s.enemies) clearBarrier(enemy);
   exit();
   enter("enemy_action");
   for (const a of s.enemies) {

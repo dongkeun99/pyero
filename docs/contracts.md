@@ -45,7 +45,7 @@ Claude 소유 `index.html`은 다음 세 토큰을 각각 한 번 이상 포함�
 | weak 약화 | 양쪽 | 지속 턴 · cap | 공격자 양수면 ×3/4 한 번, 소유자 종료 −1 |
 | vulnerable 취약 | 양쪽 | 지속 턴 · cap | 대상 양수면 ×3/2 한 번, 소유자 종료 −1 |
 
-barrier는 별도 필드다. 획득량을 더하고 소유자 턴 시작에만 잔량을 지운다. 일반 공격은 기본값에 출력을 더하고 약화와 취약을 곱한 후 **한 번만** 내린다. 방벽에서 가능한 만큼 빼고 잔여분으로 HP를 0까지 차감한다. trace의 damage는 흡수 전 정수, absorbed는 흡수량이다. 누출·과열은 세 보정과 방벽을 모두 무시한다.
+barrier는 플레이어와 각 적이 전투마다 0으로 시작하는 별도 필드다. 획득량은 누적되며 턴 시작과 종료에 잔량을 유지한다. **방벽이 줄어드는 유일한 경로는 일반 공격(사망 폭발 포함)의 피해 흡수**다. 일반 공격은 기본값에 출력을 더하고 약화와 취약을 곱한 후 **한 번만** 내린다. 방벽에서 min(잔량, 보정 후 피해)만큼 빼고 잔여분으로 HP를 0까지 차감한다. trace의 damage는 흡수 전 정수, absorbed는 흡수량이다. 누출·과열은 세 보정과 방벽을 모두 무시한다.
 
 사망 폭발은 죽은 발생원의 남은 누출을 기본값으로 쓰는 일반 공격이다. REQ-53에 따라 폭발을 포함한 모든 공격은 **각 피해 해결 시점**에 발생원의 출력·약화와 대상의 취약·방벽 잔량을 읽는다. 등록 시 값을 고정하지 않는다. ②에서 만료된 취약은 ③의 폭발에 적용되지 않으며, 앞선 유물 효과가 새로 부여한 취약은 다음 폭발부터 적용된다.
 
@@ -122,10 +122,10 @@ const example: Campaign = {
 
 동시 대기 64개, 명령 전체 최대 256회 dequeue다. 소진 단계 사이에도 예산을 공유한다. 재귀 drain이나 상한 초과는 운영·시험 모두 effect loop 오류로 중단하며 미완료 명령은 반영하지 않는다.
 
-1. 전투 시작에 덱 전부를 shuffle로 한 번 섞고 첫 intent를 정한다. 플레이어 턴 시작마다 방벽 제거, 에너지 rules.energy로 재설정, rules.draw장 추가 순이다. 첫 턴도 같고 손패 제한은 없다. 배열 앞이 맨 위다. draw를 먼저 소진하고 부족할 때만 discard 전체를 최대 한 번 섞는다. 둘 다 비면 종료한다. resolving과 exhaust는 섞지 않는다.
+1. 전투 시작에 덱 전부를 shuffle로 한 번 섞고 첫 intent를 정한다. 플레이어 턴 시작마다 에너지를 rules.energy로 재설정, rules.draw장 추가 순이다. 첫 턴도 같고 손패 제한은 없다. 배열 앞이 맨 위다. draw를 먼저 소진하고 부족할 때만 discard 전체를 최대 한 번 섞는다. 둘 다 비면 종료한다. resolving과 exhaust는 섞지 않는다.
 2. 플레이어 행동은 카드별 파생 큐 소진·카드 정리 직후 승리 검사한다. end_turn은 바로 player_turn_end에 진입한다.
 3. 플레이어 종료 ① 손패 순서대로 전부 버림 → ② 플레이어, 적 배치순 누출 및 사망 확정·등록 후 플레이어 약화, 취약 감소 → ③ 등록된 큐 전부 해결 → ④ 생존 플레이어 유물 종료 트리거 등록·소진 → ⑤ 과열 → ⑥ 판정 후 exit. 전멸해도 ⑥까지 진행한다. 종료 중 뽑은 손패는 다음 턴까지 남는다.
-4. 계속이면 적 턴 시작에 적 방벽만 제거한다. 적 행동은 생존자 배치순으로 한 명씩 완결하고 매번 파생 큐 소진 후 판정한다. 적 종료 ① 생존 적별 약화, 취약 감소 → ② 다음 intent → ③ 판정 후 exit. 누출과 과열은 처리하지 않는다.
+4. 계속이면 적 턴 시작 단계를 거쳐 적 행동으로 넘어간다. 적 행동은 생존자 배치순으로 한 명씩 완결하고 매번 파생 큐 소진 후 판정한다. 적 종료 ① 생존 적별 약화, 취약 감소 → ② 다음 intent → ③ 판정 후 exit. 누출과 과열은 처리하지 않는다.
 5. 승리 시 판정 → exit → combat:end, 패배 시 즉시 combat:end다. 다음 턴으로 가면 증가 전에 종료 턴 해시를 남긴다. 같은 end_turn 명령의 뒤쪽은 다음 턴 번호로 기록된다.
 
 ## 런·UI 경계
@@ -152,7 +152,10 @@ game.dispatch({ type: "end_turn", id: "end1" })
 - Snapshot은 screen(map/battle/reward/relic/rest/victory/defeat), index(0 기반 현재 또는 진입할 슬롯), hp, deck, relics, options(후보 ID 배열), streams, battle(null 또는 BattleState)을 준다. 최대 HP와 분기 표시는 선언의 maxHp, map[index]에서 읽는다. 승패 화면은 입력이 닫힌다.
 - BattleState는 turn(1부터), phase, result(continue/victory/defeat), hp, energy, barrier, statuses(양수만 있는 상태 사전), deck, relics, streams, zones(draw/hand/discard/resolving/exhaust별 인스턴스 ID 배열), enemies를 준다. 각 적은 id, enemy(정의 ID), hp, barrier, statuses, intent(선택한 선언), cursor, second를 가진다. 전투 중 입력 가능한 안정 단계는 player_action뿐이다.
 - N1·N2·N4 승리 시 rewardPool에서 rewardCount개를 reward stream으로 순차 비복원 추출한다. 선택하면 다음 c번호로 미강화 카드 한 장을 추가한다. N6 승리는 즉시 런 승리다. N3·N5는 각각 독립 선택이다. 유물 후보는 relicPool 순서에서 보유분을 제외하고 난수를 쓰지 않는다. 휴식은 최대 HP × healPercent / 100 올림만큼 최대치까지 회복하거나 한 장을 1회 강화한다. HP·덱과 강화·유물 순서·stream은 유지하고 전투 상태는 매번 새로 만든다. 소모 카드도 돌아온다.
-- save.ts의 save(campaign, storage, game, savedAt)와 load(campaign, storage)는 map 화면에서만 체크포인트를 저장·복원한다. 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다. 빈 키는 undefined, 손상·미지원 버전은 예외이며 삭제하거나 덮어쓰지 않는다. 기존 정상 원본을 먼저 백업한다. tests/_fixtures/save-v1.json은 영구 동결한다. 실제 버전 전환 시 구버전 로더와 변환 검증이 필요하다.
+- save.ts의 save(campaign, storage, game, savedAt)와 load(campaign, storage)는 map 화면에서만 체크포인트를 저장·복원한다. 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다.
+- load는 저장 키가 없으면 undefined를 반환한다. 읽기는 기본 키와 백업을 변경하지 않는다. save.ts에서 내보내는 SaveError의 code로 원인을 구분한다. 미지원 스키마는 본문 해석 전에 version_mismatch로 거부한다. 스키마 1에서는 봉투와 checksum을 확인한 뒤 engineVersion, contentVersion, rngVersion 불일치를 version_mismatch로 보고한다. JSON·형식·checksum·로그 재실행·체크포인트 오류는 damaged다. 저장소 접근 예외는 그대로 전달한다.
+- save는 새 봉투를 복원 검증한 뒤 기본 키가 있으면 읽을 수 없는 값까지 원문 그대로 pyero:save:v1:backup에 복사하고 기본 키를 쓴다. 백업 쓰기가 실패하면 기본 키는 유지된다. 백업은 한 세대만 유지하므로 다음 저장 때 교체된다.
+- tests/_fixtures/save-v1.json은 영구 동결한다. 스키마 전환 시 구버전 로더와 변환 검증이 필요하다. 방벽 유지 규칙은 engineVersion=m0-2b-v2부터 적용한다. 스키마는 그대로이며 m0-2b-v1 로그는 새 규칙으로 재해석하지 않는다.
 
 ## 재현과 golden 변경 절차
 

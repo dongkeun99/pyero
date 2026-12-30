@@ -1,5 +1,5 @@
 {
-  "engineVersion": "m0-2b-v1",
+  "engineVersion": "m0-2b-v2",
   "rngVersion": "mulberry32-fnv32-v2",
   "contentVersion": "fixture-attack-v2",
   "commands": [
