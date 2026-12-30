@@ -382,3 +382,83 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .bar-fill { transition: none; }
 }
+
+/* ───────────────────────────────────────────────────────────────
+ * 오너 플레이 판정 반영 (2026-12-30)
+ * 용어 설명 · 카드 상세 · "나" 표시 · 상단 조작줄
+ * ─────────────────────────────────────────────────────────────── */
+
+/* 좌측 상단 조작줄 — 게임 조작이 아니라 세션 조작이라 손패와 떼어 둔다 */
+.topbar { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.25rem; }
+.btn--small {
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-height: var(--tap);
+  padding: 0.35rem 0.8rem;
+  font-size: 0.9rem;
+}
+
+/* 누가 나인지 — 오너가 첫 판에서 몰랐다 */
+.unit--you { border-color: var(--coolant); }
+.unit-you {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.5rem; min-height: 1.5rem;
+  margin-left: 0.4rem; padding: 0 0.35rem;
+  border: 2px solid var(--coolant); border-radius: 999px;
+  color: var(--coolant); font-size: 0.78rem; font-weight: 700;
+  vertical-align: middle;
+}
+
+/* 카드 상세 — 호버와 포커스 둘 다에서 펼친다. 터치에는 호버가 없으므로
+   DOM 에는 항상 두고 CSS 로만 감춘다 (보조기기는 aria-describedby 로 읽는다). */
+.card { position: relative; flex-direction: column; }
+.card-more {
+  display: none;
+  margin-top: 0.3rem;
+  padding: 0.55rem 0.7rem;
+  background: var(--base);
+  border: 1px solid var(--panel-edge);
+  border-left: 3px solid var(--rust-dim);
+  border-radius: var(--radius);
+  font-size: 0.85rem;
+}
+.card:hover .card-more,
+.card:focus-within .card-more { display: block; }
+.card-brief { margin: 0; color: var(--ink-dim); }
+.card-term { margin: 0.35rem 0 0; color: var(--ink-faint); }
+.card-term-name { color: var(--coolant); font-weight: 600; }
+
+/* 용어집 — 지금 판에 올라온 것만 */
+.glossary {
+  padding: 0.5rem 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+}
+.glossary-head {
+  min-height: var(--tap);
+  display: flex; align-items: center;
+  cursor: pointer; font-weight: 600;
+}
+.glossary-body { margin: 0.25rem 0 0; }
+.glossary-row { display: flex; flex-wrap: wrap; gap: 0.1rem 0.5rem; padding: 0.3rem 0; }
+.glossary-name { flex: 0 0 3.5rem; color: var(--coolant); font-weight: 600; }
+.glossary-text { flex: 1 1 12rem; margin: 0; color: var(--ink-dim); font-size: 0.88rem; }
+
+@media (max-width: 30rem) {
+  .glossary-name { flex-basis: 100%; }
+  .card-more { font-size: 0.82rem; }
+}
+
+/* 선택지 상세 — 보상·휴식은 고르면 되돌릴 수 없으므로 고르기 전에 읽힌다 */
+.choice { display: flex; flex-direction: column; flex: 1 1 14rem; }
+.choice-more { margin-top: 0.3rem; }
+.choice:hover .choice-more,
+.choice:focus-within .choice-more { display: block; }
+.topbar-warn {
+  flex: 1 1 100%;
+  margin: 0.15rem 0 0;
+  color: var(--warn);
+  font-size: 0.85rem;
+}

@@ -14,7 +14,7 @@ import { campaign } from "../content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../core/map.ts";
 import { load, save } from "../core/save.ts";
 import { announce, el, paint, type Handlers } from "./dom.ts";
-import { buildView, nextCommandId, type Action } from "./model.ts";
+import { buildView, nextCommandId, undo, undoDepth, type Action } from "./model.ts";
 
 const BUILD_META = "pyero-build";
 
@@ -24,6 +24,10 @@ type PanelSpec = { kind: "notice" | "fault"; title: string; body: readonly strin
 let game: Game | undefined;
 let picked: string | undefined;
 let saveNote: string | undefined;
+/** "메인으로"를 한 번 눌러 확인을 기다리는 중인지. 두 번째 누름이 확정이다. */
+let leaving = false;
+/** 되돌린 뒤 한 번만 띄우는 안내. */
+let undoNote: string | undefined;
 
 function buildId(): string {
   const meta = document.querySelector(`meta[name="${BUILD_META}"]`);
@@ -33,6 +37,31 @@ function buildId(): string {
 
 function stage(): HTMLElement | null {
   return document.getElementById("main");
+}
+
+/**
+ * 저장본 상태. **키가 있다는 것만으로 "이어갈 수 있다"고 말하면 거짓이 된다** —
+ * 손상되거나 미지원 버전이면 `load` 가 거부한다 (reviews/0040 F-4).
+ *
+ * - `none`  저장본 없음
+ * - `broken` 있지만 읽을 수 없음 (§5.5 대로 지우지 않는다)
+ * - `ready`  읽을 수 있음
+ */
+type SaveState = "none" | "broken" | "ready";
+
+function saveState(): SaveState {
+  let raw: string | null;
+  try {
+    raw = localStorage.getItem("pyero:save:v1");
+  } catch {
+    return "none"; // 저장소가 막힌 환경에서도 시작은 된다.
+  }
+  if (raw === null) return "none";
+  try {
+    return load(campaign, localStorage) === undefined ? "broken" : "ready";
+  } catch {
+    return "broken";
+  }
 }
 
 function renderPanel(spec: PanelSpec): HTMLElement {
@@ -78,7 +107,43 @@ function dispatch(move: Action["move"]): void {
   const command = { ...move, id: nextCommandId(game) } as RunCommand;
   if (!game.dispatch(command)) return;
   picked = undefined;
+  leaving = false;
   persist();
+  render();
+}
+
+/**
+ * 나가기 확인 문구. **지금 진행은 어느 경우에도 사라진다** — 세이브는 맵에서만 쓰므로
+ * 마지막 체크포인트 이후는 저장돼 있지 않다. 저장본 상태에 따라 뒷말만 달라진다.
+ */
+function leaveWarning(): string {
+  switch (saveState()) {
+    case "ready":
+      return "한 번 더 누르면 타이틀로 나간다. 마지막으로 저장된 구역부터 다시 시작하며, 그 뒤 진행은 사라진다.";
+    case "broken":
+      return "한 번 더 누르면 타이틀로 나간다. 저장 파일이 있지만 읽을 수 없어 이어받지 못한다. 이 진행은 사라진다.";
+    default:
+      return "한 번 더 누르면 타이틀로 나간다. 이어받을 저장본이 없어 이 진행은 사라진다.";
+  }
+}
+
+/**
+ * 직전 수 무르기. 짧아진 입력 로그를 처음부터 재생한 **새 런**으로 갈아탄다.
+ * 되돌리기 자체는 명령이 아니므로 기록에 남지 않는다.
+ *
+ * Codex 설계 질의가 건 세 조건을 지킨다:
+ * 1. `run_start` 는 지우지 않는다 (`undoDepth` 가 막는다).
+ * 2. **성공했을 때만** 참조를 교체한다. 재생이 거부되면 기존 런과 저장소를 그대로 둔다.
+ * 3. 저장은 맵 화면에서만 — 되돌리기 범위가 구역 안이라 체크포인트를 거스르지 않는다.
+ */
+function undoOnce(): void {
+  if (game === undefined) return;
+  const candidate = undo(campaign, game);
+  if (candidate === undefined) return;
+  game = candidate;
+  picked = undefined;
+  leaving = false;
+  undoNote = "직전 수를 물렀다. 이 구역 안에서만 되돌릴 수 있다.";
   render();
 }
 
@@ -100,6 +165,16 @@ const handlers: Handlers = {
     dispatch({ type: "play_card", card: picked, target: key });
   },
   onRestart: () => { start(undefined); },
+  onUndo: () => { undoOnce(); },
+  onLeave: () => {
+    // 첫 누름은 확인 요청, 두 번째가 확정이다. 브라우저 모달을 쓰지 않는다.
+    if (!leaving) { leaving = true; render(); return; }
+    leaving = false;
+    picked = undefined;
+    undoNote = undefined;
+    game = undefined;
+    boot();
+  },
 };
 
 function render(): void {
@@ -108,16 +183,27 @@ function render(): void {
   const snapshot = game.snapshot();
   if (snapshot === undefined) return;
   const view = buildView(snapshot, campaign, picked === undefined ? {} : { picked });
-  const focusTarget = paint(host, view, handlers);
+  // 되돌릴 수 없으면 버튼을 아예 내보내지 않는다. 눌리지 않는 버튼을 두지 않는다.
+  // exactOptionalPropertyTypes 이므로 undefined 를 넣지 않고 **키를 뺀다.**
+  const { onUndo: _hidden, ...withoutUndo } = handlers;
+  const live: Handlers = undoDepth(game) > 0 ? handlers : withoutUndo;
+  void _hidden;
+  const warning = leaving ? leaveWarning() : undefined;
+  const focusTarget = paint(host, view, live, leaving, warning);
+  if (undoNote !== undefined) host.append(el("p", "screen-note", undoNote));
   if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));
   // 화면이 통째로 갈려 포커스가 body 로 떨어진다. 제목(대상 선택 중이면 첫 대상)으로 되돌린다.
   focusTarget?.focus();
   // 제목은 포커스가 읽어 주므로 live 에는 **변경분만** 보낸다 (reviews/0034 F-2).
   const notes = [
     picked === undefined ? "" : "카드를 골랐다. 대상을 고르거나 같은 카드를 다시 눌러 취소한다.",
+    warning ?? "",
+    undoNote ?? "",
     saveNote ?? "",
   ].filter(line => line.length > 0);
   announce(notes.join(" "));
+  // 한 번만 알린다. 다음 수에서 또 읽히면 방해가 된다.
+  undoNote = undefined;
 }
 
 function newSeed(): number {
@@ -129,6 +215,9 @@ function newSeed(): number {
 
 function start(resumed: Game | undefined): void {
   picked = undefined;
+  // 확인 중이던 상태를 새 런으로 끌고 가면 첫 누름에 바로 나가 버린다 (reviews/0040 F-5).
+  leaving = false;
+  undoNote = undefined;
   if (resumed !== undefined) {
     game = resumed;
   } else {
@@ -252,13 +341,7 @@ function renderFault(error: unknown): void {
 function boot(): void {
   try {
     renderBuildInfo();
-    let resumable = false;
-    try {
-      resumable = localStorage.getItem("pyero:save:v1") !== null;
-    } catch {
-      resumable = false; // 저장소가 막힌 환경에서도 시작은 된다.
-    }
-    renderTitle(resumable);
+    renderTitle(saveState() !== "none");
   } catch (error) {
     renderFault(error);
   }

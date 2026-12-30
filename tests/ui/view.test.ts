@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { campaign } from "../../src/content/campaign.ts";
-import { cardText, enemyText, relicText, statusText } from "../../src/content/text/ko.ts";
+import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { load, save } from "../../src/core/save.ts";
-import { buildView, describe, describeAll, listedActions, nextCommandId, type Action, type UiState } from "../../src/ui/model.ts";
+import { buildView, describe, describeAll, listedActions, nextCommandId, undo, undoDepth, type Action, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -185,16 +185,23 @@ test("승리·패배 화면은 게임 입력을 닫는다", () => {
   }
 });
 
-test("효과 요약이 모든 종류를 사람 말로 옮긴다", () => {
-  assert.equal(describe({ kind: "attack", target: "chosen", amount: 6 }), "피해 6");
-  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "전체 피해 4");
-  assert.equal(describe({ kind: "barrier", target: "self", amount: 5 }), "방벽 5");
+test("효과 요약이 누구에게 가는지까지 말한다", () => {
+  // 오너 판정: "상대에게 어떤 피해·디버프가, 나에게 어떤 것이 들어가는지" 가 안 보였다.
+  // 방향을 문장 앞에 둬서 먼저 읽히게 한다.
+  assert.equal(describe({ kind: "attack", target: "chosen", amount: 6 }), "적 하나에게 피해 6");
+  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "적 전체에게 피해 4");
+  assert.equal(describe({ kind: "barrier", target: "self", amount: 5 }), "나에게 방벽 5");
   assert.equal(describe({ kind: "draw", amount: 2 }), "도면 2장");
-  assert.equal(describe({ kind: "status", target: "chosen", status: "leak", amount: 3 }), "누출 3");
-  assert.equal(describe({ kind: "status", target: "all", status: "weak", amount: 1 }), "전체 약화 1");
-  assert.equal(describe({ kind: "status", target: "self", status: "overheat", amount: 2 }), "과열 2");
+  assert.equal(describe({ kind: "status", target: "chosen", status: "leak", amount: 3 }), "적 하나에게 누출 3");
+  assert.equal(describe({ kind: "status", target: "all", status: "weak", amount: 1 }), "적 전체에게 약화 1");
+  assert.equal(describe({ kind: "status", target: "self", status: "overheat", amount: 2 }), "나에게 과열 2");
   assert.equal(describeAll([{ kind: "attack", target: "chosen", amount: 5 },
-    { kind: "status", target: "self", status: "power", amount: 1 }]), "피해 5 · 출력 1");
+    { kind: "status", target: "self", status: "power", amount: 1 }]), "적 하나에게 피해 5 · 나에게 출력 1");
+
+  // 적 행동은 적 시점이다. 같은 self 라도 카드면 나, 적 행동이면 그 적이다.
+  assert.equal(describe({ kind: "attack", target: "player", amount: 7 }, "enemy"), "나에게 피해 7");
+  assert.equal(describe({ kind: "barrier", target: "self", amount: 8 }, "enemy"), "자신에게 방벽 8");
+  assert.equal(describe({ kind: "status", target: "player", status: "leak", amount: 2 }, "enemy"), "나에게 누출 2");
   // 선언된 모든 효과가 요약에서 기계 키를 흘리지 않는다.
   const keys = Object.keys(statusText);
   for (const card of campaign.cards) {
@@ -428,4 +435,260 @@ test("같은 수를 두 군데서 누르게 하지 않는다", () => {
     game.dispatch({ ...plain.actions[0]!.move, id: id() } as RunCommand);
   }
   assert.ok(checkedTargeting > 0, "대상 지정 단계를 한 번도 만들지 못했다");
+});
+
+// ── 되돌리기 (오너 피드백 2026-12-30) ────────────────────────────
+// Codex 설계 질의가 권고한 회귀 시험. 되돌리기는 **짧아진 입력 로그의 재생**이므로
+// 엔진은 한 줄도 바뀌지 않고 §5.2 결정론과 §5.4 레코더 소유권이 유지된다.
+
+/** 화면이 `want` 가 될 때까지 뷰모델이 주는 첫 수를 둔다. */
+function until(game: Game, id: () => string, want: Snapshot["screen"], guard = 2000): boolean {
+  for (let i = 0; i < guard; i++) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === want) return true;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") return false;
+    const action = buildView(snapshot, campaign).actions[0];
+    if (action === undefined) return false;
+    if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) return false;
+  }
+  return false;
+}
+
+test("run_start 만 있으면 되돌릴 수 없다", () => {
+  const { game } = fresh(101);
+  assert.equal(game.snapshot()!.screen, "map", "시작 직후는 맵이어야 한다");
+  assert.equal(undoDepth(game), 0, "run_start 를 지울 수 있다고 나온다");
+  assert.equal(undo(campaign, game), undefined);
+});
+
+test("맵 화면에서는 되돌릴 수 없다 — 저장 체크포인트를 거스르지 않는다", () => {
+  // 세이브는 맵에서만 쓴다. 맵을 넘어 되돌리면 저장소가 메모리보다 앞서게 된다.
+  for (const seed of [7, 101, 20261230]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    while (guard++ < 2000) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+      if (snapshot.screen === "map") {
+        assert.equal(undoDepth(game), 0, `seed ${seed}: 맵에서 되돌리기가 열려 있다`);
+      }
+      const action = buildView(snapshot, campaign).actions[0];
+      if (action === undefined) break;
+      if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+    }
+  }
+});
+
+test("카드를 내고 무르면 내기 직전과 완전히 같아진다", () => {
+  const { game, id } = fresh(101);
+  assert.ok(until(game, id, "battle"), "전투에 도달하지 못했다");
+  const before = game.record();
+  const card = buildView(game.snapshot()!, campaign).actions.find(a => a.key.startsWith("play:"));
+  assert.ok(card !== undefined, "낼 수 있는 카드가 없다");
+  assert.ok(game.dispatch({ ...card.move, id: id() } as RunCommand));
+  assert.notDeepEqual(game.record().commands, before.commands, "카드가 실제로 나가지 않았다");
+
+  const back = undo(campaign, game);
+  assert.ok(back !== undefined, "되돌리기가 실패했다");
+  // 해시만이 아니라 **기록 전체**가 같아야 한다 — RNG stream, trace, turns 포함.
+  assert.deepEqual(back.record(), before, "되돌린 상태가 내기 직전과 다르다");
+});
+
+test("턴을 종료하고 무르면 손패와 적 예고까지 같아진다", () => {
+  const { game, id } = fresh(7);
+  assert.ok(until(game, id, "battle"));
+  const before = game.record();
+  const beforeView = buildView(game.snapshot()!, campaign);
+  assert.ok(game.dispatch({ type: "end_turn", id: id() } as RunCommand));
+
+  const back = undo(campaign, game);
+  assert.ok(back !== undefined);
+  assert.deepEqual(back.record(), before, "턴 종료를 무른 뒤 기록이 다르다");
+  const afterView = buildView(back.snapshot()!, campaign);
+  assert.deepEqual(afterView.hand.map(c => c.key), beforeView.hand.map(c => c.key), "손패가 다르다");
+  assert.deepEqual(afterView.foes.map(f => f.intent?.name), beforeView.foes.map(f => f.intent?.name), "예고가 다르다");
+});
+
+test("무른 뒤 다른 수를 두면 무른 수가 기록에 남지 않는다", () => {
+  const { game, id } = fresh(101);
+  assert.ok(until(game, id, "battle"));
+  const plays = buildView(game.snapshot()!, campaign).actions.filter(a => a.key.startsWith("play:"));
+  if (plays.length < 2) return; // 고를 카드가 둘 미만이면 이 시드로는 검사 불가
+  assert.ok(game.dispatch({ ...plays[0]!.move, id: id() } as RunCommand));
+  const undone = game.record().commands.at(-1)!;
+
+  const back = undo(campaign, game)!;
+  assert.ok(back.dispatch({ ...plays[1]!.move, id: "u-other" } as RunCommand), "다른 수가 거부됐다");
+  const ids = back.record().commands.map(c => c.id);
+  assert.ok(!ids.includes(undone.id) || undone.id === "u-other",
+    "무른 수의 ID 가 기록에 남아 있다: " + ids.join(","));
+  assert.ok(ids.includes("u-other"), "새 수가 기록되지 않았다");
+});
+
+test("되돌린 뒤 다음 명령 ID 가 정상 승인된다", () => {
+  const { game, id } = fresh(101);
+  assert.ok(until(game, id, "battle"));
+  const card = buildView(game.snapshot()!, campaign).actions.find(a => a.key.startsWith("play:"));
+  assert.ok(card !== undefined);
+  assert.ok(game.dispatch({ ...card.move, id: id() } as RunCommand));
+  const back = undo(campaign, game)!;
+  const next = buildView(back.snapshot()!, campaign).actions[0]!;
+  assert.ok(back.dispatch({ ...next.move, id: nextCommandId(back) } as RunCommand),
+    "되돌린 뒤 발급한 ID 가 거부됐다");
+});
+
+test("되돌리기를 반복하면 그 구역 입구에서 멈춘다", () => {
+  const { game, id } = fresh(101);
+  assert.ok(until(game, id, "battle"));
+  const entered = game.record().commands.length;
+  // 몇 수 둔다
+  for (let i = 0; i < 3; i++) {
+    const action = buildView(game.snapshot()!, campaign).actions[0];
+    if (action === undefined) break;
+    if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+  }
+  let run = game;
+  let steps = 0;
+  while (undoDepth(run) > 0 && steps++ < 50) {
+    const back = undo(campaign, run);
+    if (back === undefined) break;
+    run = back;
+  }
+  const commands = run.record().commands;
+  assert.equal(commands.at(-1)?.type, "map_select", "구역 입구까지 되돌아가지 않았다");
+  assert.ok(commands.length <= entered, "입구보다 더 뒤로 갔다");
+  assert.ok(commands.some(c => c.type === "run_start"), "run_start 가 사라졌다");
+});
+
+test("되돌린 뒤 저장·재로드하면 짧아진 로그가 그대로다", () => {
+  const store = memoryStore();
+  const { game, id } = fresh(101);
+  assert.ok(until(game, id, "battle"));
+  const card = buildView(game.snapshot()!, campaign).actions.find(a => a.key.startsWith("play:"));
+  assert.ok(card !== undefined);
+  assert.ok(game.dispatch({ ...card.move, id: id() } as RunCommand));
+  const back = undo(campaign, game)!;
+
+  // 되돌리기는 구역 안에서만 되므로 저장은 다음 맵에서 일어난다.
+  let run = back;
+  const sid = () => nextCommandId(run);
+  assert.ok(until(run, sid, "map"), "다음 맵에 도달하지 못했다");
+  const expected = run.record().commands.map(c => c.id);
+  save(campaign, store, run, "2026-12-30T10:00:00Z");
+  const loaded = load(campaign, store)!;
+  assert.deepEqual(loaded.record().commands.map(c => c.id), expected, "재로드한 로그가 다르다");
+});
+
+// ── 설명이 실제로 닿는가 (reviews/0040) ──────────────────────────
+// 오너가 "뭔지 모르겠다"고 한 것은 **결정을 내리기 전에** 읽혀야 한다.
+// 맞고 나서, 고르고 나서 읽히면 늦다.
+
+test("적 예고에만 나온 상태도 맞기 전에 설명된다", () => {
+  // seed 1 N1: 휘감기가 취약을 건다. 예고에 보이는데 용어집에 없으면 늦는다.
+  let found = 0;
+  for (const seed of [1, 7, 101, 20261230]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    while (guard++ < 400) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+      const current = view(game);
+      if (current.screen === "battle") {
+        const names = new Set(current.glossary.map(t => t.name));
+        for (const foe of current.foes) {
+          if (foe.intent === undefined) continue;
+          for (const [key, entry] of Object.entries(statusText)) {
+            if (!foe.intent.detail.includes(entry.name)) continue;
+            found++;
+            assert.ok(names.has(entry.name),
+              `seed ${seed}: 예고에 "${entry.name}"(${key})가 있는데 용어집에 없다`);
+          }
+        }
+      }
+      const action = current.actions[0];
+      if (action === undefined) break;
+      if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+    }
+  }
+  assert.ok(found > 0, "예고에 상태가 등장하는 경우를 한 번도 만나지 못했다");
+});
+
+test("보상·휴식 선택지는 고르기 전에 설명을 준다", () => {
+  // seed 8 N1 보상에 과부하가 나온다. 고르면 맵이라 무를 수 없다.
+  let checked = 0;
+  for (const seed of [1, 8, 101]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    while (guard++ < 400) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+      const current = view(game);
+      if (current.screen === "reward") {
+        for (const action of current.actions) {
+          if (action.key === "skip") continue;
+          checked++;
+          assert.ok(action.brief !== undefined && action.brief.length > 0,
+            `seed ${seed}: 보상 "${action.label}"에 설명이 없다`);
+        }
+        // 효과가 상태를 거는 후보가 있으면 그 규칙도 붙어 있어야 한다.
+        for (const action of current.actions) {
+          for (const term of action.terms ?? []) {
+            assert.ok(term.text.length > 0, `${action.label}: "${term.name}" 설명이 비었다`);
+          }
+        }
+      }
+      const action = current.actions[0];
+      if (action === undefined) break;
+      if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
+    }
+  }
+  assert.ok(checked > 0, "보상 화면을 한 번도 만나지 못했다");
+});
+
+test("용어 설명이 계약과 어긋나지 않는다", () => {
+  // 틀린 설명은 없느니만 못하다 — 플레이어가 그걸 믿고 수를 둔다.
+  // 계약(docs/contracts.md "상태와 방벽")이 못 박은 **판별 가능한 사실**만 검사한다.
+  const must: Record<string, readonly string[]> = {
+    leak: ["방벽", "살아남은", "죽은"],       // 생존자만 감소, 사망 시 보존
+    overheat: ["6", "살아남으면", "방벽"],     // threshold, 생존 시에만 제거
+    power: ["1", "전투"],
+    weak: ["3/4"],
+    vulnerable: ["3/2"],
+  };
+  for (const [key, needles] of Object.entries(must)) {
+    const entry = statusText[key];
+    assert.ok(entry !== undefined, `${key} 설명이 없다`);
+    for (const needle of needles) {
+      assert.ok(entry.text.includes(needle),
+        `${key}: 계약이 못 박은 "${needle}"가 설명에 없다 — ${entry.text}`);
+    }
+  }
+  // 사망 폭발은 누출 피해와 방벽 처리가 **다르다.** 그 차이가 적혀 있어야 한다.
+  const burst = termText["burst"];
+  assert.ok(burst !== undefined, "사망 폭발 설명이 없다");
+  assert.ok(burst.text.includes("방벽"), "폭발과 누출의 방벽 차이가 없다");
+  // 전력은 campaign 수치와 일치해야 한다.
+  assert.ok(termText["energy"]!.text.includes(String(campaign.rules.energy)),
+    "전력 설명이 campaign.rules.energy 와 다르다");
+});
+
+test("손상된 저장본은 읽기가 거부된다 — 키 존재는 재개를 보장하지 않는다", () => {
+  // main.ts 의 saveState() 가 기대는 사실이다. 키만 보고 "이어갈 수 있다"고 말하면 거짓이 된다.
+  for (const broken of ["{}", "null", "not json", JSON.stringify({ gameId: "pyero", schemaVersion: 99 })]) {
+    const store = memoryStore();
+    store.setItem("pyero:save:v1", broken);
+    let verdict: "undefined" | "throw" | "restored";
+    try {
+      verdict = load(campaign, store) === undefined ? "undefined" : "restored";
+    } catch {
+      verdict = "throw";
+    }
+    assert.notEqual(verdict, "restored", `손상본이 복원됐다: ${broken.slice(0, 24)}`);
+  }
+
+  // §5.5 — 읽을 수 없어도 **지우지 않는다.**
+  const store = memoryStore();
+  store.setItem("pyero:save:v1", "{}");
+  try { load(campaign, store); } catch { /* 거부는 정상 */ }
+  assert.equal(store.getItem("pyero:save:v1"), "{}", "읽기 거부가 원본을 지웠다");
 });

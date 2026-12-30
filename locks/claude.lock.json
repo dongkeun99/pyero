@@ -1,12 +1,16 @@
 {
   "actor": "claude",
-  "taskId": "worklog-m0-stage3-ui",
+  "taskId": "m0-ui-clarity",
   "paths": [
-    "docs/worklog.md",
+    "src/ui",
+    "src/content/text/ko.ts",
+    "styles",
+    "index.html",
+    "tests/ui",
     "locks/claude.lock.json",
-    "reviews/0036-worklog-claude.md",
-    "reviews/0038-worklog-claude.md"
+    "reviews/0039-ui-clarity-claude.md",
+    "reviews/0041-ui-clarity-claude.md"
   ],
-  "createdAt": "2026-12-30T09:10:00Z",
-  "expiresAt": "2026-12-31T09:10:00Z"
+  "createdAt": "2026-12-30T10:00:00Z",
+  "expiresAt": "2026-12-31T10:00:00Z"
 }

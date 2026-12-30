@@ -56,13 +56,23 @@ export const intentText: Record<string, Entry> = {
   meltdown: { name: "용융", text: "전부 쏟아낸다." },
 };
 
-// 상태 키의 한국어 표기. 키 자체는 2-B 계약이 확정한 기계 키다.
-export const statusText: Record<string, string> = {
-  leak: "누출",
-  overheat: "과열",
-  power: "출력",
-  weak: "약화",
-  vulnerable: "취약",
+// 상태 키의 한국어 표기와 **규칙 설명**. 키 자체는 2-B 계약이 확정한 기계 키다.
+// text 는 `docs/contracts.md` "상태와 방벽" 표를 사람 말로 옮긴 것이다. 수치를 새로 만들지 않는다.
+// 오너 플레이 판정에서 "누출·과열이 뭔지 모르겠다"가 나왔다 — 이름만으로는 규칙을 알 수 없다.
+export const statusText: Record<string, Entry> = {
+  leak: { name: "누출", text: "플레이어 턴이 끝날 때, 누출을 가진 쪽이 나부터 차례로 현재 수치만큼 피해를 입는다. 방벽은 막지 못한다. 피해 뒤 살아남은 쪽만 1 줄고, 죽은 쪽은 수치가 그대로 남는다." },
+  overheat: { name: "과열", text: "저절로 줄지 않고 쌓이기만 한다. 플레이어 턴이 끝날 때 6 이상이면 쌓인 만큼 한 번에 피해를 입는다. 방벽은 막지 못한다. 그 피해에서 살아남으면 전부 사라진다." },
+  power: { name: "출력", text: "공격 피해가 중첩당 1 늘어난다. 전투가 끝날 때까지 줄지 않는다." },
+  weak: { name: "약화", text: "주는 공격 피해가 3/4로 준다. 가진 쪽의 턴이 끝날 때 1 줄어든다. 누출과 과열 피해에는 적용되지 않는다." },
+  vulnerable: { name: "취약", text: "받는 공격 피해가 3/2로 는다. 가진 쪽의 턴이 끝날 때 1 줄어든다. 누출과 과열 피해에는 적용되지 않는다." },
+};
+
+// 전투 용어 중 상태가 아닌 것. 오너가 카드 이름(과부하)과 상태를 같은 것으로 읽었다.
+export const termText: Record<string, Entry> = {
+  barrier: { name: "방벽", text: "공격 피해를 먼저 막아낸다. 가진 쪽의 턴이 시작될 때 남은 양이 사라진다. 누출과 과열은 막지 못한다." },
+  energy: { name: "전력", text: "카드를 내는 데 쓴다. 내 턴이 시작될 때 3으로 돌아온다." },
+  intent: { name: "예고", text: "적이 다음 턴에 할 행동이다. 한 번 정해지면 바뀌지 않는다." },
+  burst: { name: "사망 폭발", text: "죽을 때 남아 있던 누출만큼 터뜨리는 공격이다. 누출 피해와 달리 보통 공격이라 방벽이 막고 출력·약화·취약이 적용된다." },
 };
 
 export const screenText = {
