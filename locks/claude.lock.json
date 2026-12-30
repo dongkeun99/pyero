@@ -1,12 +1,13 @@
 {
   "actor": "claude",
-  "taskId": "worklog-2a-2b",
+  "taskId": "m0-content",
   "paths": [
-    "docs/worklog.md",
+    "src/content",
+    "tests/content",
     "locks/claude.lock.json",
-    "reviews/0027-worklog-claude.md",
-    "reviews/0029-worklog-claude.md"
+    "reviews/0030-m0-content-claude.md",
+    "reviews/0032-m0-content-claude.md"
   ],
-  "createdAt": "2026-12-30T06:55:00Z",
-  "expiresAt": "2026-12-31T06:55:00Z"
+  "createdAt": "2026-12-30T07:15:00Z",
+  "expiresAt": "2026-12-31T07:15:00Z"
 }
