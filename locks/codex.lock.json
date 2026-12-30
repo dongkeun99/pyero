@@ -1,10 +1,11 @@
 {
     "actor":  "codex",
-    "taskId":  "ui-feedback5-crossreview",
+    "expiresAt":  "2026-12-31T15:42:14.3514287Z",
     "paths":  [
                   "locks/codex.lock.json",
-                  "reviews/0055-ui-feedback5-codex.md"
+                  "reviews/0059-anytime-save-codex.md",
+                  "reviews/0061-ui-feedback6-codex.md"
               ],
-    "createdAt":  "2026-12-30T14:27:34.0855164Z",
-    "expiresAt":  "2026-12-31T14:27:34.0855164Z"
+    "taskId":  "feedback6-review",
+    "createdAt":  "2026-12-30T15:42:14.3514287Z"
 }

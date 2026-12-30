@@ -18,6 +18,13 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
     let run = createRun(c);
     const store = memory();
     const send = (cmd: RunCommand) => assert.ok(run.dispatch(cmd), JSON.stringify(cmd));
+    function resume() {
+      save(c, store, run, "now");
+      const restored = load(c, store)!;
+      assert.deepEqual(restored.snapshot(), run.snapshot());
+      assert.deepEqual(restored.record(), run.record());
+      run = restored;
+    }
     send(startCommand(c, 11, "start"));
     assert.ok(!run.dispatch({ type: "map_select", node: "N2", id: "bad" }));
     let owned = 1;
@@ -27,7 +34,7 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
       const id = "select" + node;
       if ("placement" in n) {
         send({ type: "map_select", node, id });
-        assert.throws(() => save(c, store, run, "now"), /boundary/);
+        resume();
         const b = run.snapshot()!.battle!;
         assert.deepEqual(b.zones.exhaust, []);
         assert.deepEqual(b.statuses, {});
@@ -38,6 +45,7 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
         send({ type: "play_card", id: "play" + node, card, target: "unitA" });
         if (node === "N6") break;
         assert.equal(run.snapshot()!.screen, "reward");
+        resume();
         assert.equal(new Set(run.snapshot()!.options).size, 3);
         if (node === "N1") send({ type: "reward_pick", id: "pick", card: "two" });
         else send({ type: "reward_skip", id: "skip" + node });
@@ -46,6 +54,7 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
         const choice = node === "N3" ? first : second;
         const before = run.record().streams;
         send({ type: "map_select", id, node, choice });
+        resume();
         if (choice === "reward") {
           const options = run.snapshot()!.options;
           assert.deepEqual(options, owned === 1 ? ["first", "second"] : ["second"]);
@@ -72,6 +81,7 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
       assert.deepEqual(run.snapshot()!.deck.filter(x => x.upgraded).map(x => x.id), upgraded ? ["c03"] : []);
     }
     assert.equal(run.snapshot()?.screen, "victory");
+    assert.throws(() => save(c, store, run, "now"), /not resumable/);
     assert.deepEqual(run.snapshot()?.relics, ["start", "first", "second"].slice(0, owned));
     const record = run.record();
     assert.equal(record.streams.reward.draws, 9);
@@ -80,6 +90,71 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
     assert.deepEqual(replayRun(c, record).record(), record);
   });
 }
+
+test("pre-change map save loads and survives the next battle save verbatim", () => {
+  const old = readFileSync(new URL("../_fixtures/save-map-pre-anytime.json", import.meta.url), "utf8");
+  const store = memory();
+  store.setItem(saveKey, old);
+  const run = load(c, store)!;
+  assert.equal(run.snapshot()?.screen, "map");
+  assert.equal(run.record().finalHash, "1cfd7ed33de73c1f");
+  assert.ok(run.dispatch({ type: "map_select", id: "next", node: "N2" }));
+  save(c, store, run, "later");
+  assert.equal(store.getItem(saveKey + ":backup"), old);
+  assert.deepEqual(load(c, store)?.record(), run.record());
+});
+
+test("mid-battle reload preserves intent, streams and subsequent effects", () => {
+  const config = structuredClone(c);
+  config.enemies[0]!.hp = 50;
+  const run = createRun(config);
+  const store = memory();
+  assert.ok(run.dispatch(startCommand(config, 11, "start")));
+  assert.ok(run.dispatch({ type: "map_select", node: "N1", id: "go" }));
+  const play = (id: string) => ({
+    type: "play_card" as const, id, card: run.snapshot()!.battle!.zones.hand[0]!, target: "unitA",
+  });
+  assert.ok(run.dispatch(play("first")));
+  assert.equal(run.snapshot()?.battle?.zones.exhaust.length, 1);
+  save(config, store, run, "after card");
+  const restored = load(config, store)!;
+  assert.deepEqual(restored.snapshot(), run.snapshot());
+  assert.deepEqual(restored.record(), run.record());
+  function both(command: RunCommand) {
+    assert.ok(run.dispatch(command));
+    assert.ok(restored.dispatch(command));
+    assert.deepEqual(restored.snapshot(), run.snapshot());
+    assert.deepEqual(restored.record(), run.record());
+  }
+  both({ type: "end_turn", id: "end1" });
+  both(play("second"));
+  both({ type: "end_turn", id: "end2" });
+  both(play("third"));
+  assert.equal(restored.snapshot()?.screen, "reward");
+});
+
+test("reentrant save sees only the last committed command", () => {
+  const run = createRun(c);
+  const store = memory();
+  assert.throws(() => save(c, store, run, "before"), /not resumable/);
+  assert.ok(run.dispatch(startCommand(c, 11, "start")));
+  assert.ok(run.dispatch({ type: "map_select", node: "N1", id: "go" }));
+  const before = run.record();
+  assert.ok(run.dispatch({ type: "end_turn", get id() {
+    assert.equal(run.dispatch({ type: "end_turn", id: "nested" }), false);
+    save(c, store, run, "busy");
+    return "end";
+  } }));
+  assert.deepEqual(load(c, store)?.record(), before);
+  assert.notEqual(run.record().finalHash, before.finalHash);
+  const old = store.getItem(saveKey);
+  for (let i = 0; i < 11 && run.snapshot()?.screen === "battle"; i++) {
+    assert.ok(run.dispatch({ type: "end_turn", id: "end" + i }));
+  }
+  assert.equal(run.snapshot()?.screen, "defeat");
+  assert.throws(() => save(c, store, run, "lost"), /not resumable/);
+  assert.equal(store.getItem(saveKey), old);
+});
 
 const frozen = readFileSync(new URL("../_fixtures/save-v1.json", import.meta.url), "utf8");
 

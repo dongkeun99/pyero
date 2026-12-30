@@ -1,6 +1,6 @@
 import { engineVersion } from "./engine.ts";
 import { canonical, fingerprint } from "./hash.ts";
-import { createRun, type Campaign, type RunCommand } from "./map.ts";
+import { createRun, type Campaign, type RunCommand, type Snapshot } from "./map.ts";
 import { rngVersion } from "./rng.ts";
 
 export const saveKey = "pyero:save:v1";
@@ -24,6 +24,14 @@ type Envelope = {
   gameId: "pyero"; schemaVersion: 1; engineVersion: string; savedAt: string; payload: Payload;
 };
 
+function resumable(snapshot: Snapshot): boolean {
+  switch (snapshot.screen) {
+    case "map": case "reward": case "relic": case "rest": return true;
+    case "battle": return snapshot.battle?.phase === "player_action";
+    default: return false;
+  }
+}
+
 function restore(config: Campaign, text: string) {
   const { checksum, ...data } = JSON.parse(text) as Envelope & { checksum: string };
   if (data.gameId !== "pyero" || !Number.isSafeInteger(data.schemaVersion)) throw new SaveError("damaged");
@@ -39,8 +47,8 @@ function restore(config: Campaign, text: string) {
     if (!run.dispatch(command)) throw new Error("Invalid saved command");
   }
   const snapshot = run.snapshot();
-  if (snapshot?.screen !== "map" || canonical(snapshot.deck) !== canonical(data.payload.deck)
-    || run.record().finalHash !== data.payload.finalHash) throw new Error("Invalid node checkpoint");
+  if (!snapshot || !resumable(snapshot) || canonical(snapshot.deck) !== canonical(data.payload.deck)
+    || run.record().finalHash !== data.payload.finalHash) throw new Error("Invalid run checkpoint");
   return run;
 }
 
@@ -57,7 +65,7 @@ export function load(config: Campaign, storage: Store) {
 
 export function save(config: Campaign, storage: Store, run: Game, savedAt: string) {
   const snapshot = run.snapshot();
-  if (snapshot?.screen !== "map") throw new Error("Save only at node boundary");
+  if (!snapshot || !resumable(snapshot)) throw new Error("Run is not resumable");
   const { commands, finalHash, contentVersion } = run.record();
   const data: Envelope = { gameId: "pyero", schemaVersion: 1, engineVersion, savedAt,
     payload: { commands, finalHash, contentVersion, rngVersion, deck: snapshot.deck } };
