@@ -11,7 +11,7 @@
     "test": "node --test \"tests/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
     "check:ownership": "node scripts/check-ownership.mjs",
-    "replay:golden": "node --test --test-name-pattern=\"replay golden\" \"tests/**/*.test.ts\"",
+    "replay:golden": "node --test \"tests/replay/**/*.test.ts\"",
     "build": "node scripts/build.mjs",
     "smoke": "node scripts/smoke.mjs",
     "verify": "node scripts/verify.mjs"
