@@ -7,38 +7,38 @@
  * - 연출용 시간·난수 값은 command / 저장 상태 / 전투 결과로 환류하지 않는다.
  * - 콘텐츠 문자열을 innerHTML 로 삽입하지 않는다. 전부 textContent 로 넣는다.
  *
- * 현재 상태: M0 엔진(src/core/**) 이 아직 없다. 이 엔트리는 타이틀 화면과
- * 오류 경계만 담당하며, 엔진이 들어오면 dispatch 경유 렌더로 교체한다.
+ * 판단은 전부 `model.ts`(순수 뷰모델)에 있고, 여기서는 수명주기·입력·저장만 다룬다.
  */
+
+import { campaign } from "../content/campaign.ts";
+import { createRun, startCommand, type RunCommand } from "../core/map.ts";
+import { load, save } from "../core/save.ts";
+import { announce, el, paint, type Handlers } from "./dom.ts";
+import { buildView, nextCommandId, type Action } from "./model.ts";
 
 const BUILD_META = "pyero-build";
 
-type PanelKind = "notice" | "fault";
+type Game = ReturnType<typeof createRun>;
+type PanelSpec = { kind: "notice" | "fault"; title: string; body: readonly string[]; repro?: string };
 
-interface PanelSpec {
-  readonly kind: PanelKind;
-  readonly title: string;
-  readonly body: readonly string[];
-  readonly repro?: string;
+let game: Game | undefined;
+let picked: string | undefined;
+let saveNote: string | undefined;
+
+function buildId(): string {
+  const meta = document.querySelector(`meta[name="${BUILD_META}"]`);
+  const content = meta?.getAttribute("content")?.trim();
+  return content !== undefined && content.length > 0 ? content : "unknown";
 }
 
-function el<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className?: string,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const node = document.createElement(tag);
-  if (className !== undefined) node.className = className;
-  if (text !== undefined) node.textContent = text;
-  return node;
+function stage(): HTMLElement | null {
+  return document.getElementById("main");
 }
 
 function renderPanel(spec: PanelSpec): HTMLElement {
   const panel = el("section", `panel panel--${spec.kind}`);
   panel.append(el("h2", "panel-title", spec.title));
-  for (const paragraph of spec.body) {
-    panel.append(el("p", "panel-body", paragraph));
-  }
+  for (const paragraph of spec.body) panel.append(el("p", "panel-body", paragraph));
   if (spec.repro !== undefined) {
     const repro = el("pre", "repro", spec.repro);
     repro.tabIndex = 0;
@@ -48,12 +48,6 @@ function renderPanel(spec: PanelSpec): HTMLElement {
   return panel;
 }
 
-function buildId(): string {
-  const meta = document.querySelector(`meta[name="${BUILD_META}"]`);
-  const content = meta?.getAttribute("content")?.trim();
-  return content !== undefined && content.length > 0 ? content : "unknown";
-}
-
 function renderBuildInfo(): void {
   const target = document.getElementById("buildinfo");
   if (target === null) return;
@@ -61,31 +55,109 @@ function renderBuildInfo(): void {
   target.textContent = id === "dev" ? "개발 빌드" : `빌드 ${id}`;
 }
 
-function stage(): HTMLElement | null {
-  return document.getElementById("main");
+/** 세이브는 노드 경계에서만 쓴다 (REQ-50). 실패해도 플레이를 막지 않는다. */
+function persist(): void {
+  if (game === undefined) return;
+  if (game.snapshot()?.screen !== "map") return;
+  try {
+    save(campaign, localStorage, game, new Date().toISOString());
+    saveNote = undefined;
+  } catch (error) {
+    // 읽을 수 없는 기존 세이브가 있으면 엔진이 덮어쓰기를 거부한다.
+    // §5.5 대로 **지우지 않는다.** 진행은 계속하고 사실만 알린다.
+    // 손상·미지원·파싱 오류는 모두 "기존 파일을 읽을 수 없다"는 같은 원인이다.
+    // §5.5 대로 지우지 않으므로 이 런의 진행은 저장되지 않는다. 그 사실을 분명히 적는다.
+    void error;
+    saveNote = "읽을 수 없는 저장 파일이 있어 이 진행은 저장되지 않는다. "
+      + "기존 파일은 그대로 두었다. 지금 창을 닫으면 여기까지는 사라진다.";
+  }
 }
 
-function renderTitle(): void {
+function dispatch(move: Action["move"]): void {
+  if (game === undefined) return;
+  const command = { ...move, id: nextCommandId(game) } as RunCommand;
+  if (!game.dispatch(command)) return;
+  picked = undefined;
+  persist();
+  render();
+}
+
+const handlers: Handlers = {
+  onAct: action => dispatch(action.move),
+  onPickCard: key => {
+    if (picked === key) { picked = undefined; render(); return; }
+    // 대상 지정이 필요 없는 카드(적이 하나거나 self/all)는 한 번에 실행한다.
+    const snapshot = game?.snapshot();
+    const direct = snapshot === undefined
+      ? undefined
+      : buildView(snapshot, campaign).actions.find(a => a.key === "play:" + key);
+    if (direct !== undefined) { dispatch(direct.move); return; }
+    picked = key;
+    render();
+  },
+  onPickTarget: key => {
+    if (picked === undefined) return;
+    dispatch({ type: "play_card", card: picked, target: key });
+  },
+  onRestart: () => { start(undefined); },
+};
+
+function render(): void {
+  const host = stage();
+  if (host === null || game === undefined) return;
+  const snapshot = game.snapshot();
+  if (snapshot === undefined) return;
+  const view = buildView(snapshot, campaign, picked === undefined ? {} : { picked });
+  const focusTarget = paint(host, view, handlers);
+  if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));
+  // 화면이 통째로 갈려 포커스가 body 로 떨어진다. 제목(대상 선택 중이면 첫 대상)으로 되돌린다.
+  focusTarget?.focus();
+  // 제목은 포커스가 읽어 주므로 live 에는 **변경분만** 보낸다 (reviews/0034 F-2).
+  const notes = [
+    picked === undefined ? "" : "카드를 골랐다. 대상을 고르거나 같은 카드를 다시 눌러 취소한다.",
+    saveNote ?? "",
+  ].filter(line => line.length > 0);
+  announce(notes.join(" "));
+}
+
+function newSeed(): number {
+  // 시드는 런 **시작 시점에 한 번만** 뽑는다. 이후 게임 상태 경로는 전부 결정론이다 (CLAUDE.md §5.2).
+  const buffer = new Uint32Array(1);
+  crypto.getRandomValues(buffer);
+  return buffer[0] ?? 1;
+}
+
+function start(resumed: Game | undefined): void {
+  picked = undefined;
+  if (resumed !== undefined) {
+    game = resumed;
+  } else {
+    const run = createRun(campaign);
+    run.dispatch(startCommand(campaign, newSeed(), nextCommandId(run)));
+    game = run;
+  }
+  render();
+}
+
+function renderTitle(resumable: boolean): void {
   const host = stage();
   if (host === null) return;
 
-  host.replaceChildren(
-    renderPanel({
-      kind: "notice",
-      title: "구획 복구 준비 중",
-      body: [
-        "카드는 공정이고, 유물은 부품이다. 전력을 배분해 녹슨 설비를 되살리며 노심까지의 경로를 고른다. 고른 길은 닫히고, 덱은 그 선택의 기록으로 남는다.",
-        "M0 수직 슬라이스를 만드는 중이다. 전투 엔진이 들어오면 이 화면에서 바로 시작할 수 있다.",
-      ],
-    }),
-  );
+  host.replaceChildren(renderPanel({
+    kind: "notice",
+    title: "구획 복구 준비",
+    body: [
+      "카드는 공정이고 부품은 유물이다. 전력을 배분해 녹슨 설비를 멈추며 노심까지의 경로를 고른다. 고른 길은 닫히고, 덱은 그 선택의 기록으로 남는다.",
+      "경로는 6구역이고 교전은 네 번이다. 분기에서는 부품 회수와 휴식 중 하나만 고를 수 있다.",
+    ],
+  }));
 
   const gauges = el("ul", "gauges");
   const readings: ReadonlyArray<readonly [string, string]> = [
-    ["18", "고유 카드"],
-    ["4", "적"],
-    ["3", "유물"],
-    ["6", "맵 노드"],
+    [String(campaign.cards.length), "고유 카드"],
+    [String(campaign.enemies.length), "적"],
+    [String(campaign.relics.length), "부품"],
+    [String(campaign.map.length), "맵 구역"],
   ];
   for (const [value, label] of readings) {
     const item = el("li", "gauge");
@@ -96,60 +168,104 @@ function renderTitle(): void {
   host.append(gauges);
 
   const actions = el("div", "actions");
-  const start = el("button", "btn btn--primary", "탐사 시작");
-  start.type = "button";
-  start.disabled = true;
-  start.setAttribute("aria-describedby", "start-note");
-  const note = el("p", "panel-body", "엔진 구현 전까지 비활성 상태다.");
-  note.id = "start-note";
-  actions.append(start);
-  host.append(actions, note);
+  if (resumable) {
+    const resume = el("button", "btn btn--primary", "이어서 작업");
+    resume.type = "button";
+    resume.addEventListener("click", () => {
+      // load 실패와 start 실패를 섞지 않는다 (reviews/0034 F-3).
+      let restored;
+      try {
+        restored = load(campaign, localStorage);
+      } catch {
+        saveNote = "저장 파일을 읽을 수 없어 이어서 작업할 수 없다. "
+          + "기존 파일은 지우지 않았으므로, 새로 시작해도 그 진행은 저장되지 않는다.";
+        renderTitle(true);
+        announce(saveNote);
+        return;
+      }
+      if (restored === undefined) {
+        saveNote = "저장된 진행이 없다. 새로 시작한다.";
+        start(undefined);
+        return;
+      }
+      saveNote = undefined;
+      start(restored);
+    });
+    actions.append(resume);
+  }
+  const fresh = el("button", resumable ? "btn btn--quiet" : "btn btn--primary", "새로 시작");
+  fresh.type = "button";
+  fresh.addEventListener("click", () => start(undefined));
+  actions.append(fresh);
+  host.append(actions);
+}
+
+/**
+ * 재현 로그. **승인된 입력 명령열과 버전**이 있어야 남이 같은 런을 재생할 수 있다
+ * (reviews/0034 C-2). 기록 추출이 실패해도 오류 화면 자체는 남긴다.
+ */
+function reproLog(detail: string): string {
+  const lines = [
+    `build: ${buildId()}`,
+    `content: ${campaign.contentVersion}`,
+    // 쿼리·해시는 재현에 쓰이지 않고 불필요한 정보를 노출할 수 있다.
+    `url: ${location.origin}${location.pathname}`,
+    `ua: ${navigator.userAgent}`,
+  ];
+  try {
+    if (game !== undefined && game.snapshot() !== undefined) {
+      const record = game.record();
+      lines.push(
+        `engine: ${record.engineVersion}`,
+        `rng: ${record.rngVersion}`,
+        `hash: ${record.finalHash}`,
+        `commands: ${JSON.stringify(record.commands)}`,
+      );
+    } else {
+      lines.push("commands: (런이 시작되지 않았다)");
+    }
+  } catch (failure) {
+    lines.push(`commands: (기록 추출 실패: ${failure instanceof Error ? failure.message : String(failure)})`);
+  }
+  return [...lines, "", detail].join("\n");
 }
 
 function renderFault(error: unknown): void {
   const host = stage();
   if (host === null) return;
-
   const detail = error instanceof Error
     ? `${error.name}: ${error.message}\n${error.stack ?? "(스택 없음)"}`
     : String(error);
 
   // 세이브는 건드리지 않는다. 오류 화면이 진행 상황을 지우면 안 된다 (CLAUDE.md §6.3).
-  host.replaceChildren(
-    renderPanel({
-      kind: "fault",
-      title: "설비 고장",
-      body: [
-        "화면을 그리는 중 오류가 발생했다. 저장된 진행 상황은 그대로 보존된다.",
-        "아래 재현 로그를 복사해 제보하면 고치는 데 큰 도움이 된다.",
-      ],
-      repro: [
-        `build: ${buildId()}`,
-        `url: ${location.href}`,
-        `ua: ${navigator.userAgent}`,
-        "",
-        detail,
-      ].join("\n"),
-    }),
-  );
+  host.replaceChildren(renderPanel({
+    kind: "fault",
+    title: "설비 고장",
+    body: [
+      "화면을 그리는 중 오류가 발생했다. 저장된 진행 상황은 그대로 보존된다.",
+      "아래 재현 로그를 복사해 제보하면 고치는 데 큰 도움이 된다.",
+    ],
+    repro: reproLog(detail),
+  }));
 }
 
 function boot(): void {
   try {
     renderBuildInfo();
-    renderTitle();
+    let resumable = false;
+    try {
+      resumable = localStorage.getItem("pyero:save:v1") !== null;
+    } catch {
+      resumable = false; // 저장소가 막힌 환경에서도 시작은 된다.
+    }
+    renderTitle(resumable);
   } catch (error) {
     renderFault(error);
   }
 }
 
-addEventListener("error", (event: ErrorEvent) => {
-  renderFault(event.error ?? event.message);
-});
-
-addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => {
-  renderFault(event.reason);
-});
+addEventListener("error", (event: ErrorEvent) => { renderFault(event.error ?? event.message); });
+addEventListener("unhandledrejection", (event: PromiseRejectionEvent) => { renderFault(event.reason); });
 
 if (document.readyState === "loading") {
   document.addEventListener("DOMContentLoaded", boot, { once: true });

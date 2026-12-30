@@ -1,0 +1,431 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { campaign } from "../../src/content/campaign.ts";
+import { cardText, enemyText, relicText, statusText } from "../../src/content/text/ko.ts";
+import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
+import { load, save } from "../../src/core/save.ts";
+import { buildView, describe, describeAll, listedActions, nextCommandId, type Action, type UiState } from "../../src/ui/model.ts";
+
+type Game = ReturnType<typeof createRun>;
+
+function fresh(seed: number): { game: Game; id: () => string } {
+  const game = createRun(campaign);
+  let serial = 0;
+  const id = () => "v" + ++serial;
+  assert.ok(game.dispatch(startCommand(campaign, seed, id())));
+  return { game, id };
+}
+
+/** 명령 로그를 새 런에 재생해 같은 지점을 복제한다. dispatch 를 시험용으로 흉내내지 않는다. */
+function clone(game: Game): Game {
+  const copy = createRun(campaign);
+  for (const command of game.record().commands) {
+    assert.ok(copy.dispatch(command), "로그 재생 실패");
+  }
+  return copy;
+}
+
+const view = (game: Game, ui: UiState = {}) => buildView(game.snapshot()!, campaign, ui);
+
+test("뷰모델이 내놓는 모든 행동을 엔진이 받아들인다", () => {
+  // UI 가 누를 수 없는 버튼을 보여주면 안 된다. 각 행동을 복제한 런에 실제로 넣어 본다.
+  const { game, id } = fresh(101);
+  let guard = 0;
+  while (guard++ < 400) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const current = view(game);
+    assert.ok(current.actions.length > 0, `${current.screen}: 행동이 없다`);
+    for (const action of current.actions) {
+      const probe = clone(game);
+      assert.ok(probe.dispatch({ ...action.move, id: "probe" } as RunCommand),
+        `${current.screen}: 거부되는 행동을 제시했다 — ${action.label}`);
+    }
+    assert.ok(game.dispatch({ ...current.actions[0]!.move, id: id() } as RunCommand));
+  }
+  assert.ok(guard < 400, "런이 끝나지 않았다");
+});
+
+test("뷰모델이 제공하는 행동만으로 런을 완주할 수 있다", () => {
+  // UI 표면이 게임을 끝내기에 충분한지가 이 라운드의 합격 기준이다.
+  for (const seed of [7, 101, 20261230]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    let picked: string | undefined;
+    while (guard++ < 2000) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+      const current = view(game, picked === undefined ? {} : { picked });
+      // 전투에서 대상 지정이 필요한 카드가 있으면 UI 2단계를 흉내낸다.
+      if (current.screen === "battle" && picked === undefined && current.actions.length === 1) {
+        const needsTarget = current.hand.find(c => c.playable);
+        if (needsTarget !== undefined) { picked = needsTarget.key; continue; }
+      }
+      const action = current.actions[0]!;
+      assert.ok(game.dispatch({ ...action.move, id: id() } as RunCommand),
+        `${current.screen}: ${action.label} 거부`);
+      picked = undefined;
+    }
+    const end = game.snapshot()!.screen;
+    assert.ok(end === "victory" || end === "defeat", `seed ${seed}: ${end} 로 끝났다`);
+  }
+});
+
+test("대상 지정은 2단계이고 고른 카드만 적용된다", () => {
+  // 생존 적이 둘 이상인 전투(N2)에서 chosen 카드는 바로 실행되지 않는다.
+  const { game, id } = fresh(101);
+  game.dispatch({ type: "map_select", id: id(), node: "N1" } as RunCommand);
+  let guard = 0;
+  while (guard++ < 600 && game.snapshot()!.screen !== "battle") {
+    const current = view(game);
+    game.dispatch({ ...current.actions[0]!.move, id: id() } as RunCommand);
+  }
+  // N1 을 끝내고 N2(적 2체)에 들어갈 때까지 진행
+  while (guard++ < 2000) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "battle" && snapshot.battle!.enemies.filter(e => e.hp > 0).length > 1) break;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const current = view(game);
+    game.dispatch({ ...current.actions[0]!.move, id: id() } as RunCommand);
+  }
+  const snapshot = game.snapshot()!;
+  if (snapshot.screen !== "battle") return; // 그 전에 끝났으면 이 시드로는 검사 불가
+  const alive = snapshot.battle!.enemies.filter(e => e.hp > 0);
+  assert.ok(alive.length > 1, "적 2체 전투에 도달하지 못했다");
+
+  const plain = view(game);
+  const chosenCards = plain.hand.filter(card => {
+    const held = snapshot.battle!.deck.find(d => d.id === card.key);
+    return campaign.cards.find(c => c.id === held?.card)?.target === "chosen" && card.playable;
+  });
+  if (chosenCards.length === 0) return;
+  // chosen 카드는 1단계 행동 목록에 없다 — 대상을 먼저 골라야 한다.
+  for (const card of chosenCards) {
+    assert.ok(!plain.actions.some(a => a.key === "play:" + card.key),
+      `${card.name}: 대상 없이 바로 실행 가능하다`);
+  }
+  // 2단계: 카드를 고르면 생존 적마다 하나씩 대상 버튼이 나온다.
+  const picked = chosenCards[0]!.key;
+  const aiming = view(game, { picked });
+  assert.deepEqual(aiming.actions.map(a => a.key), alive.map(e => "hit:" + e.id));
+  assert.equal(aiming.foes.filter(f => f.selectable).length, alive.length);
+  assert.equal(aiming.note, "대상을 고른다.");
+  for (const action of aiming.actions) {
+    assert.equal((action.move as { card: string }).card, picked, "고르지 않은 카드가 적용된다");
+  }
+});
+
+test("손패에 없는 카드를 골라도 1단계로 되돌아간다", () => {
+  const { game, id } = fresh(101);
+  game.dispatch({ type: "map_select", id: id(), node: "N1" } as RunCommand);
+  const aiming = view(game, { picked: "없는카드" });
+  assert.ok(aiming.actions.some(a => a.key === "end"), "턴 종료가 사라졌다");
+  assert.equal(aiming.note, undefined);
+});
+
+test("행동 키가 겹치지 않고 라벨이 비어 있지 않다", () => {
+  const { game, id } = fresh(7);
+  let guard = 0;
+  while (guard++ < 300) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const current = view(game);
+    const keys = current.actions.map(a => a.key);
+    assert.equal(new Set(keys).size, keys.length, `${current.screen}: 행동 키 중복 — ${keys.join(",")}`);
+    for (const action of current.actions) {
+      assert.ok(action.label.trim().length > 0, `${current.screen}: 빈 라벨`);
+    }
+    for (const card of current.hand) assert.ok(card.name.trim().length > 0);
+    game.dispatch({ ...current.actions[0]!.move, id: id() } as RunCommand);
+  }
+});
+
+test("플레이어에게 기계 ID 가 노출되지 않는다", () => {
+  // 라벨에 카드·적·유물 정의 ID 가 그대로 나오면 표시 데이터가 빠진 것이다.
+  const ids = new Set([
+    ...campaign.cards.map(c => c.id),
+    ...campaign.enemies.map(e => e.id),
+    ...campaign.relics.map(r => r.id),
+  ]);
+  const { game, id } = fresh(101);
+  let guard = 0;
+  while (guard++ < 300) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const current = view(game);
+    const shown = [
+      current.title, current.lead, current.note ?? "",
+      ...current.meters.map(m => `${m.label} ${m.value}`),
+      ...current.actions.map(a => `${a.label} ${a.detail}`),
+      ...current.hand.map(c => `${c.name} ${c.detail}`),
+      ...current.foes.map(f => `${f.name} ${f.intent?.name ?? ""} ${f.intent?.detail ?? ""}`),
+    ].join(" ");
+    for (const raw of ids) {
+      assert.ok(!new RegExp(`\\b${raw}\\b`).test(shown), `${current.screen}: 기계 ID "${raw}" 노출`);
+    }
+    game.dispatch({ ...current.actions[0]!.move, id: id() } as RunCommand);
+  }
+});
+
+test("승리·패배 화면은 게임 입력을 닫는다", () => {
+  for (const seed of [7, 101, 20261230]) {
+    const { game, id } = fresh(seed);
+    let guard = 0;
+    while (guard++ < 2000) {
+      const snapshot = game.snapshot()!;
+      if (snapshot.screen === "victory" || snapshot.screen === "defeat") {
+        const current = buildView(snapshot, campaign);
+        assert.deepEqual(current.actions, [], `${snapshot.screen}: 행동이 남아 있다`);
+        assert.ok(current.note !== undefined);
+        break;
+      }
+      game.dispatch({ ...view(game).actions[0]!.move, id: id() } as RunCommand);
+    }
+  }
+});
+
+test("효과 요약이 모든 종류를 사람 말로 옮긴다", () => {
+  assert.equal(describe({ kind: "attack", target: "chosen", amount: 6 }), "피해 6");
+  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "전체 피해 4");
+  assert.equal(describe({ kind: "barrier", target: "self", amount: 5 }), "방벽 5");
+  assert.equal(describe({ kind: "draw", amount: 2 }), "도면 2장");
+  assert.equal(describe({ kind: "status", target: "chosen", status: "leak", amount: 3 }), "누출 3");
+  assert.equal(describe({ kind: "status", target: "all", status: "weak", amount: 1 }), "전체 약화 1");
+  assert.equal(describe({ kind: "status", target: "self", status: "overheat", amount: 2 }), "과열 2");
+  assert.equal(describeAll([{ kind: "attack", target: "chosen", amount: 5 },
+    { kind: "status", target: "self", status: "power", amount: 1 }]), "피해 5 · 출력 1");
+  // 선언된 모든 효과가 요약에서 기계 키를 흘리지 않는다.
+  const keys = Object.keys(statusText);
+  for (const card of campaign.cards) {
+    for (const effect of [...card.effects, ...card.upgraded]) {
+      const line = describe(effect);
+      assert.ok(line.trim().length > 0);
+      for (const key of keys) assert.ok(!line.includes(key), `${card.id}: 기계 키 "${key}" 노출 — ${line}`);
+    }
+  }
+});
+
+test("표시 데이터가 빠진 정의가 없다", () => {
+  for (const card of campaign.cards) assert.ok(cardText[card.id], "카드 문구 없음: " + card.id);
+  for (const foe of campaign.enemies) assert.ok(enemyText[foe.id], "적 문구 없음: " + foe.id);
+  for (const relic of campaign.relics) assert.ok(relicText[relic.id], "부품 문구 없음: " + relic.id);
+});
+
+test("index.html 이 §6.3 요건의 구조를 갖춘다", () => {
+  const html = readFileSync(new URL("../../index.html", import.meta.url), "utf8");
+  assert.match(html, /<html lang="ko">/, "문서 언어 선언");
+  assert.match(html, /name="viewport"[^>]*width=device-width/, "반응형 viewport");
+  assert.match(html, /http-equiv="Content-Security-Policy"/, "기본 CSP");
+  assert.match(html, /default-src 'none'/, "CSP 기본 거부");
+  assert.match(html, /class="skip-link"[^>]*href="#main"/, "본문 건너뛰기");
+  assert.match(html, /id="live"[^>]*aria-live="polite"/, "화면 전환 알림 영역");
+  assert.match(html, /<noscript>/, "스크립트 없는 환경 안내");
+  assert.match(html, /id="buildinfo"/, "빌드 식별자 표시 자리");
+  assert.match(html, /MIT/, "라이선스 표기");
+  assert.match(html, /CC BY 4\.0/, "에셋 라이선스 표기");
+  // 인라인 스크립트와 인라인 이벤트 핸들러는 CSP 에 어긋난다.
+  assert.ok(!/<script(?![^>]*\bsrc=)/.test(html), "인라인 script 가 있다");
+  assert.ok(!/\son[a-z]+=/i.test(html), "인라인 이벤트 핸들러가 있다");
+  assert.ok(!/style=/.test(html), "인라인 style 이 있다");
+});
+
+test("플레이 화면 스타일이 접근성 규칙을 갖춘다", () => {
+  const css = readFileSync(new URL("../../styles/base.css", import.meta.url), "utf8");
+  assert.match(css, /:focus-visible\s*\{/, "보이는 focus");
+  assert.match(css, /--tap:\s*44px/, "최소 터치 영역 토큰");
+  assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, "동작 축소 존중");
+  assert.match(css, /\.sr-only\s*\{/, "보조기기 전용 텍스트");
+  assert.match(css, /@media \(max-width: 30rem\)/, "세로 모바일 레이아웃");
+  // 조작 요소는 최소 터치 영역을 따른다.
+  assert.match(css, /\.card-face[\s\S]{0,400}min-height:\s*var\(--tap\)/, "카드 버튼 터치 영역");
+  // bar-fill 의 전환은 동작 축소에서 꺼진다.
+  assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[\s\S]{0,200}\.bar-fill\s*\{\s*transition:\s*none/,
+    "막대 전환이 동작 축소에서 꺼지지 않는다");
+});
+
+export type { Action, Snapshot };
+
+// ── 재접속 회귀 (reviews/0034 C-1) ───────────────────────────────
+// 원래 버그: main.ts 가 **모듈 스코프 카운터**로 명령 ID 를 만들었다.
+// 새로고침하면 그 카운터만 0 으로 돌아가고 이어받은 런은 u1…uN 을 이미 갖고 있어
+// 재접속 직후 N번의 입력이 중복 ID 로 거부됐다 (실측 seed 101: 24회 무시).
+// 그래서 이 시험은 **세션 경계를 명시적으로 모델링한다.** pageLoad() 가
+// main.ts 의 모듈 스코프에 해당하고, 저장본을 읽을 때마다 새로 만든다.
+
+/**
+ * main.ts 의 모듈 스코프에 해당한다. 새로고침마다 새로 만들어진다.
+ * 규칙을 베끼지 않고 **생산 함수 그대로** 쓴다 — 베끼면 규칙이 갈라져도 통과한다.
+ */
+function pageLoad(): (run: Game) => string {
+  return nextCommandId;
+}
+
+function advance(run: Game, id: (run: Game) => string): boolean {
+  const snapshot = run.snapshot();
+  if (snapshot === undefined) return false;
+  if (snapshot.screen === "victory" || snapshot.screen === "defeat") return false;
+  const action = buildView(snapshot, campaign).actions[0];
+  if (action === undefined) return false;
+  return run.dispatch({ ...action.move, id: id(run) } as RunCommand);
+}
+
+function memoryStore(): Pick<Storage, "getItem" | "setItem"> {
+  const cells = new Map<string, string>();
+  return { getItem: key => cells.get(key) ?? null, setItem: (key, value) => { cells.set(key, value); } };
+}
+
+/** 맵 화면을 벗어나 **다음 맵 화면**에 닿을 때까지 진행한다. 실제 UI 의 persist() 와 같은 지점이다. */
+function toNextMap(run: Game, id: (run: Game) => string): boolean {
+  if (!advance(run, id)) return false; // 맵에서 한 수 둬서 일단 벗어난다
+  for (let guard = 0; guard < 2000; guard++) {
+    const snapshot = run.snapshot()!;
+    if (snapshot.screen === "map") return true;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") return false;
+    if (!advance(run, id)) return false;
+  }
+  return false;
+}
+
+test("저장 → 재접속 → 첫 입력이 바로 먹는다 (명령 ID 충돌 없음)", () => {
+  // 실제 UI 는 **맵 화면에 닿을 때마다** 저장한다. 그 지점마다 새 세션으로 이어받아
+  // 첫 입력이 수용되는지 본다. 세션 카운터로 ID 를 만들면 여기서 거부된다.
+  for (const seed of [101, 7, 20261230]) {
+    const store = memoryStore();
+    let run = createRun(campaign);
+    let session = pageLoad();
+    run.dispatch(startCommand(campaign, seed, session(run)));
+    let resumes = 0;
+
+    for (let guard = 0; guard < 40; guard++) {
+      assert.equal(run.snapshot()!.screen, "map", `seed ${seed}: 저장 지점이 맵이 아니다`);
+      const saved = run.record().commands.length;
+      save(campaign, store, run, "2026-12-30T08:00:00Z");
+
+      // 새로고침: 저장본을 읽고 **새 세션**으로 입력한다.
+      session = pageLoad();
+      run = load(campaign, store)!;
+      resumes++;
+      assert.equal(run.record().commands.length, saved, `seed ${seed}: 이어받은 명령 수가 다르다`);
+      assert.ok(advance(run, session),
+        `seed ${seed}: ${resumes}번째 재접속 직후 첫 입력이 거부됐다 — 명령 ID 충돌`);
+      assert.equal(run.record().commands.length, saved + 1,
+        `seed ${seed}: 재접속 후 입력이 기록되지 않았다`);
+
+      // 다음 맵 화면까지 가면 또 저장한다. 못 가면 런이 끝난 것이다.
+      let reached = run.snapshot()!.screen === "map";
+      while (!reached) {
+        const screen = run.snapshot()!.screen;
+        if (screen === "victory" || screen === "defeat") break;
+        if (!advance(run, session)) break;
+        reached = run.snapshot()!.screen === "map";
+      }
+      if (!reached) break;
+    }
+
+    assert.ok(resumes >= 2, `seed ${seed}: 재접속을 ${resumes}회밖에 시험하지 못했다`);
+    const end = run.snapshot()!.screen;
+    assert.ok(end === "victory" || end === "defeat", `seed ${seed}: ${end} 에서 멈췄다`);
+    const ids = run.record().commands.map(c => c.id);
+    assert.equal(new Set(ids).size, ids.length, `seed ${seed}: 명령 ID 중복`);
+  }
+});
+
+test("재접속한 세션만으로 런을 끝까지 진행할 수 있다", () => {
+  // 충돌이 있으면 끝까지 가지 못하고 중간에 멈춘다.
+  const store = memoryStore();
+  const first = pageLoad();
+  const run = createRun(campaign);
+  run.dispatch(startCommand(campaign, 7, first(run)));
+  assert.ok(toNextMap(run, first));
+  save(campaign, store, run, "2026-12-30T08:00:00Z");
+
+  const second = pageLoad();
+  const resumed = load(campaign, store)!;
+  let guard = 0;
+  while (guard++ < 2000 && advance(resumed, second)) { /* 계속 진행 */ }
+  const end = resumed.snapshot()!.screen;
+  assert.ok(end === "victory" || end === "defeat",
+    `재접속 세션이 ${end} 에서 멈췄다 — 입력이 거부되고 있다`);
+
+  const ids = resumed.record().commands.map(c => c.id);
+  assert.equal(new Set(ids).size, ids.length, "명령 ID 중복: " + ids.join(","));
+});
+
+test("명령 ID 는 런의 순수 함수다 (세션 상태가 섞이지 않는다)", () => {
+  // 위 두 시험은 세션 경계를 모델링하지만, 생산 함수 **안에** 모듈 카운터가 생기면
+  // 세션을 새로 만들어도 초기화되지 않아 그 모델만으로는 잡히지 않는다.
+  // 그래서 "런만 보고 정한다"는 성질을 직접 단언한다.
+  const store = memoryStore();
+  const run = createRun(campaign);
+  run.dispatch(startCommand(campaign, 101, nextCommandId(run)));
+
+  // (1) 상태를 바꾸지 않고 여러 번 물어도 같은 답이어야 한다. 카운터면 매번 늘어난다.
+  const asked = [nextCommandId(run), nextCommandId(run), nextCommandId(run)];
+  assert.deepEqual(asked, [asked[0], asked[0], asked[0]],
+    "같은 런에 대해 다른 ID 를 냈다 — 호출마다 변하는 상태가 섞여 있다");
+
+  // (2) 뷰를 여러 번 만들어도 ID 가 소비되지 않는다.
+  buildView(run.snapshot()!, campaign);
+  buildView(run.snapshot()!, campaign);
+  assert.equal(nextCommandId(run), asked[0], "뷰 생성이 ID 를 소비했다");
+
+  // (3) 재접속한 런에 대한 답은 **기존 로그에 없는** ID 여야 한다.
+  let session = run;
+  for (let guard = 0; guard < 40; guard++) {
+    if (session.snapshot()!.screen !== "map") {
+      const screen = session.snapshot()!.screen;
+      if (screen === "victory" || screen === "defeat") break;
+      if (!advance(session, pageLoad())) break;
+      continue;
+    }
+    save(campaign, store, session, "2026-12-30T08:00:00Z");
+    const resumed = load(campaign, store)!;
+    const existing = new Set(resumed.record().commands.map(c => c.id));
+    assert.ok(existing.size > 0, "이어받은 로그가 비었다");
+    assert.ok(!existing.has(nextCommandId(resumed)),
+      "재접속한 런에 이미 쓰인 ID 를 냈다 — 명령이 거부된다");
+    session = resumed;
+    if (!advance(session, pageLoad())) break;
+  }
+});
+
+test("같은 수를 두 군데서 누르게 하지 않는다", () => {
+  // 손패 카드와 적 카드 안 "이 대상" 버튼은 화면에 이미 전용 조작이 있다.
+  // 그 수가 하단 행동 목록에도 남으면 탭 정지가 두 배가 된다 (reviews/0034 C-4).
+  // 대상 지정 중에 `hit:` 가 남아 있던 것을 390px 브라우저 조작에서 발견했다.
+  const { game, id } = fresh(101);
+  let guard = 0;
+  let checkedTargeting = 0;
+  while (guard++ < 600) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+
+    const plain = view(game);
+    for (const action of listedActions(plain)) {
+      assert.ok(!action.key.startsWith("play:"),
+        `손패 카드가 행동 목록에도 남아 있다 — ${action.label}`);
+    }
+
+    if (plain.screen === "battle") {
+      // 대상 지정 단계를 실제로 만들어 본다.
+      for (const card of plain.hand.filter(c => c.playable)) {
+        const aiming = view(game, { picked: card.key });
+        const inline = aiming.foes.filter(f => f.selectable).map(f => "hit:" + f.key);
+        if (inline.length === 0) continue;
+        checkedTargeting++;
+        const listed = listedActions(aiming).map(a => a.key);
+        for (const key of inline) {
+          assert.ok(!listed.includes(key),
+            `${key}: 적 카드 버튼과 행동 목록에 동시에 있다`);
+        }
+        // 전용 조작이 없는 수(턴 종료 등)는 목록에 남아야 한다.
+        const dropped = aiming.actions.map(a => a.key).filter(k => !listed.includes(k));
+        assert.deepEqual([...dropped].sort(), [...inline].sort(),
+          "전용 조작이 없는 수까지 목록에서 사라졌다");
+      }
+    }
+    game.dispatch({ ...plain.actions[0]!.move, id: id() } as RunCommand);
+  }
+  assert.ok(checkedTargeting > 0, "대상 지정 단계를 한 번도 만들지 못했다");
+});

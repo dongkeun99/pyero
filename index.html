@@ -23,6 +23,9 @@
     <p class="tagline">폐기된 원자로. 그리고 닫힌 길.</p>
   </header>
 
+  <!-- 화면 전환을 보조기기에 알리는 영역. 시각적으로 숨기되 DOM 에는 남긴다. -->
+  <p id="live" class="sr-only" role="status" aria-live="polite"></p>
+
   <main id="main" class="stage">
     <!-- 타이틀 화면은 src/ui/main.ts 가 그린다. 아래는 스크립트가 못 돌 때의 대체 표시다. -->
     <noscript>

@@ -56,6 +56,15 @@ export const intentText: Record<string, Entry> = {
   meltdown: { name: "용융", text: "전부 쏟아낸다." },
 };
 
+// 상태 키의 한국어 표기. 키 자체는 2-B 계약이 확정한 기계 키다.
+export const statusText: Record<string, string> = {
+  leak: "누출",
+  overheat: "과열",
+  power: "출력",
+  weak: "약화",
+  vulnerable: "취약",
+};
+
 export const screenText = {
   title: { name: "폐로", text: "닫힌 길로 들어간다." },
   victory: { name: "정지 완료", text: "노심이 식었다." },

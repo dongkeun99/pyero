@@ -1,13 +1,16 @@
 {
   "actor": "claude",
-  "taskId": "m0-content",
+  "taskId": "m0-ui",
   "paths": [
-    "src/content",
-    "tests/content",
+    "src/ui",
+    "index.html",
+    "styles",
+    "tests/ui",
+    "src/content/text/ko.ts",
     "locks/claude.lock.json",
-    "reviews/0030-m0-content-claude.md",
-    "reviews/0032-m0-content-claude.md"
+    "reviews/0033-m0-ui-claude.md",
+    "reviews/0035-m0-ui-claude.md"
   ],
-  "createdAt": "2026-12-30T07:15:00Z",
-  "expiresAt": "2026-12-31T07:15:00Z"
+  "createdAt": "2026-12-30T07:40:00Z",
+  "expiresAt": "2026-12-31T07:40:00Z"
 }

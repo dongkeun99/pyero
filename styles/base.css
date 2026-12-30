@@ -272,3 +272,113 @@ body {
     scroll-behavior: auto !important;
   }
 }
+
+/* ───────────────────────────────────────────────────────────────
+ * 플레이 화면
+ *
+ * 흰 글자 배경에는 --rust 대신 --rust-dim 을 쓴다 (tests/ui/color-tokens.test.ts).
+ * 터치 영역과 보이는 focus 는 위쪽 --tap / :focus-visible 규칙을 그대로 따른다.
+ * ─────────────────────────────────────────────────────────────── */
+
+.sr-only {
+  position: absolute;
+  width: 1px; height: 1px;
+  margin: -1px; padding: 0; border: 0;
+  clip-path: inset(50%);
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.screen { display: flex; flex-direction: column; gap: 1rem; }
+.screen-title { margin: 0; font-size: 1.35rem; letter-spacing: 0.02em; }
+.screen-lead { margin: 0; color: var(--ink-dim); }
+.screen-note { margin: 0; color: var(--ink-faint); font-size: 0.92rem; }
+.screen-note--warn { color: var(--warn); }
+
+/* 계기판 */
+.meters { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin: 0; }
+.meter { display: flex; align-items: baseline; gap: 0.35rem; }
+.meter-label { margin: 0; color: var(--ink-faint); font-size: 0.85rem; }
+.meter-value { margin: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.meter--warn .meter-value { color: var(--warn); }
+.meter--cool .meter-value { color: var(--coolant); }
+
+/* 교전 상대와 작업자 */
+.field { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.unit {
+  flex: 1 1 14rem;
+  display: flex; flex-direction: column; gap: 0.4rem;
+  padding: 0.75rem;
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+}
+.unit--selectable { border-color: var(--rust); }
+.field--mine .unit { border-style: dashed; }
+.unit-name { margin: 0; font-weight: 600; }
+.unit-hp { margin: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
+.unit-barrier { margin: 0; color: var(--coolant); font-size: 0.9rem; }
+.unit-intent { margin: 0; font-size: 0.9rem; color: var(--ink-dim); }
+.intent-name { color: var(--warn); font-weight: 600; }
+
+.bar { height: 6px; background: var(--base); border-radius: 3px; overflow: hidden; }
+.bar-fill { height: 100%; background: var(--rust-dim); transition: width 160ms ease-out; }
+
+/* 손패 */
+.hand { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
+.card { flex: 1 1 11rem; display: flex; }
+.card-face {
+  flex: 1;
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
+  gap: 0.15rem 0.5rem; align-items: center;
+  min-height: var(--tap);
+  padding: 0.6rem 0.7rem;
+  text-align: left;
+  font: inherit;
+  color: var(--ink);
+  background: var(--panel);
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+.card-face:hover:not(:disabled) { border-color: var(--rust); }
+.card-cost {
+  grid-row: span 2;
+  min-width: 1.75rem;
+  font-family: var(--font-num); font-size: 1.1rem; font-weight: 700;
+  color: var(--coolant); text-align: center;
+}
+.card-name { font-weight: 600; }
+.card-detail { grid-column: 2; color: var(--ink-faint); font-size: 0.85rem; }
+.card--locked .card-face { opacity: 0.55; cursor: not-allowed; }
+.card--up .card-name { color: var(--warn); }
+
+/* 버튼 변형. .btn 과 .btn--primary 는 위쪽에 이미 있다. */
+.btn--normal { background: var(--panel); border-color: var(--panel-edge); }
+.btn--quiet { background: transparent; border-color: var(--panel-edge); color: var(--ink-dim); }
+.btn--target {
+  /* .unit 은 세로 flex 다. .btn 의 flex-grow 가 여기서는 '높이'로 작동해
+     버튼이 칸을 가득 채운다. 세로 확장을 끈다 (reviews/0034 F-1). */
+  flex: 0 0 auto;
+  align-self: flex-start;
+  min-height: var(--tap);
+  padding: 0.4rem 0.9rem;
+  background: var(--rust-dim); color: #fff; border-color: var(--rust-dim);
+}
+.card-why { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--warn); }
+.btn-label { display: block; font-weight: 600; }
+.btn-detail { display: block; margin-top: 0.1rem; font-size: 0.82rem; font-weight: 400; opacity: 0.85; }
+
+/* 세로 모바일: 한 손으로 닿는 범위에 조작을 모은다 */
+@media (max-width: 30rem) {
+  .screen { gap: 0.75rem; }
+  .unit { flex-basis: 100%; }
+  .card { flex-basis: 100%; }
+  /* 세로 배치에서도 .btn 의 flex-grow 가 높이로 작동한다. 내용 높이에 맞춘다. */
+  .actions { flex-direction: column; align-items: stretch; }
+  .actions > .btn { flex: 0 0 auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bar-fill { transition: none; }
+}
