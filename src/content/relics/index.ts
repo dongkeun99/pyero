@@ -8,7 +8,7 @@ export const relics: Relic[] = [
   ] },
 
   // 평형추 (획득 후보) — 턴 종료 ④에 방벽 3.
-  // 방벽은 소유자 턴 시작에만 지워지므로(REQ-40) 적 턴을 버티는 데 쓰인다.
+  // 방벽은 공격을 막을 때만 줄어든다(REQ-40, 2026-12-30 개정). 매 턴 쌓여 적 턴을 버티는 데 쓰인다.
   { id: "ballast", triggers: [
     { on: "player_turn_end", effects: [{ kind: "barrier", target: "self", amount: 3 }] },
   ] },

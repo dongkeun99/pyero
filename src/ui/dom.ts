@@ -61,6 +61,8 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
     box.append(head);
     box.addEventListener("toggle", () => onToggle(guide.key, box.open));
 
+    // 항목은 **이 묶음 안에서만** 스크롤한다. 머리글은 고정된다.
+    const body = el("div", "guide-body");
     for (const item of guide.items) {
       const row = el("details", "guide-item");
       const itemKey = guide.key + ":" + item.key;
@@ -74,8 +76,9 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
       row.append(label);
       row.append(el("p", "guide-text", item.text));
       row.addEventListener("toggle", () => onToggle(itemKey, row.open));
-      box.append(row);
+      body.append(row);
     }
+    box.append(body);
     aside.append(box);
   }
   return aside;

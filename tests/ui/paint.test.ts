@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { campaign } from "../../src/content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../../src/core/map.ts";
 import { installDom, makeNode, textOf, type StubNode } from "./dom-stub.ts";
 import { buildView, nextCommandId } from "../../src/ui/model.ts";
+
+const NEWLINE = String.fromCharCode(10);
 
 /**
  * paint() 가 **실제로 무엇을 그리는지** 본다.
@@ -122,4 +125,57 @@ test("플레이어 영역에만 '나' 표시가 붙는다", async () => {
   const mine = host.querySelector(".unit--you");
   assert.ok(mine !== null, "플레이어 유닛에 표시가 없다");
   assert.ok(textOf(mine).includes("작업자"), "플레이어가 아닌 유닛에 붙었다");
+});
+
+// ── 시작·나가기·이어하기 경로 (reviews/0055 F-5) ─────────────────
+// 기존 시험은 save() 를 직접 불러 확인했다. **시작 이벤트 자체**는 보지 않았다.
+// 그래서 start() 의 persist() 를 지워도 통과했다.
+
+test("main.ts 는 새 런을 시작 즉시 저장한다", () => {
+  // 지우면 1구역을 끝내야 첫 저장이 되고, 그 전에 나가면 **이전 런**이 남는다.
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  const at = main.indexOf("function start(");
+  assert.ok(at >= 0, "start() 를 찾지 못했다");
+  const body = main.slice(at, main.indexOf(NEWLINE + "}" + NEWLINE, at));
+  assert.ok(body.includes("persist()"),
+    "start() 가 저장하지 않는다 — 새 런의 첫 저장이 1구역 뒤로 밀린다");
+});
+
+test("새로 시작은 이어받을 세이브가 있으면 한 번 묻는다", () => {
+  // 시작 즉시 저장은 기존 진행을 **바로** 덮는다. UI 에 복구 수단이 없다 (reviews/0055 F-1).
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  assert.ok(main.includes("replacing"), "교체 확인 상태가 없다");
+  const at = main.indexOf("const guarded =");
+  assert.ok(at >= 0, "새로 시작 가드를 찾지 못했다");
+  const body = main.slice(at, at + 900);
+  assert.ok(body.includes("saveState() === \"ready\""),
+    "이어받을 수 있는 세이브인지 보지 않는다");
+  assert.ok(body.includes("if (guarded && !replacing)"), "첫 누름에서 묻지 않는다");
+  // 첫 누름이 start() 를 부르면 확인이 의미 없다.
+  const firstPress = body.slice(body.indexOf("if (guarded && !replacing)"), body.indexOf("return;"));
+  assert.ok(!firstPress.includes("start("), "첫 누름이 곧바로 새 런을 시작한다");
+});
+
+test("나가기 안내는 이 판의 저장 여부로 갈린다", () => {
+  // 저장소에 세이브가 있다는 것만으로 "마지막 저장 구역부터"라고 말하면
+  // **다른 판의 세이브**를 이 판처럼 안내한다 (reviews/0055 F-2).
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  assert.ok(main.includes("savedThisRun"), "이 판의 저장 여부를 추적하지 않는다");
+  const at = main.indexOf("function leaveWarning(");
+  const body = main.slice(at, main.indexOf(NEWLINE + "}" + NEWLINE, at));
+  assert.ok(body.includes("savedThisRun"), "나가기 안내가 이 판의 저장 여부를 보지 않는다");
+  assert.ok(body.includes("다른 판"), "다른 판의 세이브라는 사실을 말하지 않는다");
+  // persist 성공에서만 참이 되어야 한다.
+  const persistAt = main.indexOf("function persist(");
+  const persistBody = main.slice(persistAt, main.indexOf(NEWLINE + "}" + NEWLINE, persistAt));
+  assert.ok(persistBody.includes("savedThisRun = true"), "저장 성공을 기록하지 않는다");
+});
+
+test("설명 묶음은 묶음마다 읽던 위치를 지킨다", () => {
+  // 바깥 .guides 만 복원하면 안쪽 본문은 맨 위로 튄다 (reviews/0055 F-4).
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  assert.ok(main.includes(".guide-body"), "묶음 본문 위치를 다루지 않는다");
+  const at = main.indexOf("const bodyScroll");
+  assert.ok(at >= 0, "묶음별 위치를 기억하지 않는다");
+  assert.ok(main.includes("node.scrollTop = bodyScroll[index]"), "묶음별 위치를 되돌리지 않는다");
 });

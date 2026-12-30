@@ -12,7 +12,7 @@
 
 import { campaign } from "../content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../core/map.ts";
-import { load, save } from "../core/save.ts";
+import { load, save, SaveError } from "../core/save.ts";
 import { announce, el, paint, type Handlers } from "./dom.ts";
 import { buildView, nextCommandId, undo, undoDepth, type Action } from "./model.ts";
 
@@ -35,14 +35,20 @@ let lastScreen: string | undefined;
  */
 let byKeyboard = false;
 /**
+ * 이 런이 **한 번이라도 저장에 성공했는지.** 저장소가 막히거나 쓰기가 실패하면 false 로 남는다.
+ * 저장소에 세이브가 있다는 사실만으로 "마지막 저장 구역부터 다시 시작한다"고 말하면
+ * **다른 판의 세이브를 이 판의 것처럼 안내**하게 된다 (reviews/0055 F-2).
+ */
+let savedThisRun = false;
+/** "새로 시작"이 기존 진행을 지우기 전에 한 번 묻는 상태. */
+let replacing = false;
+/**
  * 열어 둔 설명 키. **게임 상태가 아니라 UI 상태**라 dispatch 를 거치지 않고 여기서만 산다.
  * paint 가 DOM 을 통째로 새로 만들기 때문에 이게 없으면 수를 둘 때마다 설명이 닫힌다.
  */
 const openGuides = new Set<string>();
 addEventListener("keydown", () => { byKeyboard = true; }, true);
 addEventListener("pointerdown", () => { byKeyboard = false; }, true);
-/** 되돌린 뒤 한 번만 띄우는 안내. */
-let undoNote: string | undefined;
 
 function buildId(): string {
   const meta = document.querySelector(`meta[name="${BUILD_META}"]`);
@@ -62,7 +68,7 @@ function stage(): HTMLElement | null {
  * - `broken` 있지만 읽을 수 없음 (§5.5 대로 지우지 않는다)
  * - `ready`  읽을 수 있음
  */
-type SaveState = "none" | "broken" | "ready";
+type SaveState = "none" | "stale" | "broken" | "ready";
 
 function saveState(): SaveState {
   let raw: string | null;
@@ -74,8 +80,9 @@ function saveState(): SaveState {
   if (raw === null) return "none";
   try {
     return load(campaign, localStorage) === undefined ? "broken" : "ready";
-  } catch {
-    return "broken";
+  } catch (error) {
+    // 버전이 안 맞는 것과 망가진 것은 다른 상황이다. 플레이어에게 다르게 말해야 한다.
+    return error instanceof SaveError && error.code === "version_mismatch" ? "stale" : "broken";
   }
 }
 
@@ -108,6 +115,7 @@ function persist(): void {
   if (game.snapshot()?.screen !== "map") return;
   try {
     save(campaign, localStorage, game, new Date().toISOString());
+    savedThisRun = true;
     saveNote = undefined;
   } catch (error) {
     // 읽을 수 없는 기존 세이브가 있으면 엔진이 덮어쓰기를 거부한다.
@@ -115,8 +123,10 @@ function persist(): void {
     // 손상·미지원·파싱 오류는 모두 "기존 파일을 읽을 수 없다"는 같은 원인이다.
     // §5.5 대로 지우지 않으므로 이 런의 진행은 저장되지 않는다. 그 사실을 분명히 적는다.
     void error;
-    saveNote = "읽을 수 없는 저장 파일이 있어 이 진행은 저장되지 않는다. "
-      + "기존 파일은 그대로 두었다. 지금 창을 닫으면 여기까지는 사라진다.";
+    // 기존 파일 때문에 막히는 일은 없어졌다 (reviews/0053). 남은 원인은 저장소 쓰기 실패다.
+    saveNote = savedThisRun
+      ? "이번 저장에 실패했다. 이 판의 앞선 저장 구역까지는 남아 있다."
+      : "저장에 실패해 이 판은 기록되지 않는다. 지금 창을 닫으면 여기까지는 사라진다.";
   }
 }
 
@@ -135,13 +145,22 @@ function dispatch(move: Action["move"]): void {
  * 마지막 체크포인트 이후는 저장돼 있지 않다. 저장본 상태에 따라 뒷말만 달라진다.
  */
 function leaveWarning(): string {
+  const head = "한 번 더 누르면 메인으로 나간다. ";
+  // **이 판이 저장됐는지**가 먼저다. 저장소에 세이브가 있다는 것만으로
+  // "마지막 저장 구역부터"라고 말하면 **다른 판의 세이브**를 이 판처럼 안내한다 (reviews/0055 F-2).
+  if (savedThisRun) {
+    // 세이브는 맵에서만 쓴다. 전투·보상 중이면 그 구역 진행은 저장돼 있지 않다.
+    return head + "이 판의 마지막으로 저장된 구역부터 다시 시작한다.";
+  }
   switch (saveState()) {
     case "ready":
-      return "한 번 더 누르면 타이틀로 나간다. 마지막으로 저장된 구역부터 다시 시작하며, 그 뒤 진행은 사라진다.";
+      return head + "이 판은 아직 저장되지 않았다. 이어서 작업은 다른 판을 연다.";
+    case "stale":
+      return head + "이 판은 저장되지 않았고, 저장본은 이 판본과 호환되지 않아 이어받지 못한다.";
     case "broken":
-      return "한 번 더 누르면 타이틀로 나간다. 저장 파일이 있지만 읽을 수 없어 이어받지 못한다. 이 진행은 사라진다.";
+      return head + "이 판은 저장되지 않았고, 저장 파일도 읽을 수 없다.";
     default:
-      return "한 번 더 누르면 타이틀로 나간다. 이어받을 저장본이 없어 이 진행은 사라진다.";
+      return head + "이 판은 저장되지 않았다. 이어받을 저장본이 없다.";
   }
 }
 
@@ -161,7 +180,6 @@ function undoOnce(): void {
   game = candidate;
   picked = undefined;
   leaving = false;
-  undoNote = "직전 수를 물렀다. 이 구역 안에서만 되돌릴 수 있다.";
   render();
 }
 
@@ -193,7 +211,6 @@ const handlers: Handlers = {
     if (!leaving) { leaving = true; render(); return; }
     leaving = false;
     picked = undefined;
-    undoNote = undefined;
     lastScreen = undefined;
     game = undefined;
     boot();
@@ -222,9 +239,10 @@ function render(): void {
   // 설명 패널은 통째로 다시 만들어지므로 **안쪽 스크롤도** 잃는다.
   // 아래 항목을 읽으며 카드를 내면 맨 위로 튄다 (reviews/0049 F-4).
   const guideScroll = host.querySelector(".guides")?.scrollTop ?? 0;
+  // 묶음마다 따로 스크롤하므로 **각각** 기억해야 한다 (reviews/0055 F-4).
+  const bodyScroll = [...host.querySelectorAll(".guide-body")].map(node => node.scrollTop);
   const focusTarget = paint(host, view, live, leaving, warning, openGuides);
   lastScreen = view.screen;
-  if (undoNote !== undefined) host.append(el("p", "screen-note", undoNote));
   if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));
   // 화면이 통째로 갈려 포커스가 body 로 떨어진다. 제목(대상 선택 중이면 첫 대상)으로 되돌린다.
   // preventScroll 로 **포커스는 옮기되 화면은 움직이지 않는다** — 둘은 별개다.
@@ -232,6 +250,8 @@ function render(): void {
     const panel = host.querySelector(".guides");
     if (panel !== null) panel.scrollTop = guideScroll;
   }
+  const bodies = host.querySelectorAll(".guide-body");
+  bodies.forEach((node, index) => { node.scrollTop = bodyScroll[index] ?? 0; });
   if (byKeyboard) {
     // 키보드: 브라우저가 포커스 대상을 **최소한으로** 끌어온다. 보이지 않는 포커스는 없느니만 못하다.
     focusTarget?.focus();
@@ -244,12 +264,10 @@ function render(): void {
   const notes = [
     picked === undefined ? "" : "카드를 골랐다. 대상을 고르거나 같은 카드를 다시 눌러 취소한다.",
     warning ?? "",
-    undoNote ?? "",
     saveNote ?? "",
   ].filter(line => line.length > 0);
   announce(notes.join(" "));
   // 한 번만 알린다. 다음 수에서 또 읽히면 방해가 된다.
-  undoNote = undefined;
 }
 
 function newSeed(): number {
@@ -261,15 +279,20 @@ function newSeed(): number {
 
 function start(resumed: Game | undefined): void {
   picked = undefined;
+  replacing = false;
+  // 이어받은 런은 그 세이브가 곧 이 런의 체크포인트다. 새 런은 아직 없다.
+  savedThisRun = resumed !== undefined;
   // 확인 중이던 상태를 새 런으로 끌고 가면 첫 누름에 바로 나가 버린다 (reviews/0040 F-5).
   leaving = false;
-  undoNote = undefined;
   if (resumed !== undefined) {
     game = resumed;
   } else {
     const run = createRun(campaign);
     run.dispatch(startCommand(campaign, newSeed(), nextCommandId(run)));
     game = run;
+    // **시작 즉시 저장한다.** 전에는 1구역을 끝내야 처음 저장돼서, 그 전에 나가면
+    // 저장소에 **이전 런**이 남아 "이어서 작업"이 옛 게임을 불러왔다.
+    persist();
   }
   render();
 }
@@ -311,9 +334,12 @@ function renderTitle(resumable: boolean): void {
       let restored;
       try {
         restored = load(campaign, localStorage);
-      } catch {
-        saveNote = "저장 파일을 읽을 수 없어 이어서 작업할 수 없다. "
-          + "기존 파일은 지우지 않았으므로, 새로 시작해도 그 진행은 저장되지 않는다.";
+      } catch (error) {
+        // "이전 판본"이라 단정하면 틀린다 — **미래 스키마도 version_mismatch** 다 (reviews/0055 F-3).
+        // 쓰기 성공도 미리 약속하지 않는다. 저장소가 막혀 있을 수 있다.
+        saveNote = error instanceof SaveError && error.code === "version_mismatch"
+          ? "저장본이 이 판본과 호환되지 않아 이어받을 수 없다. 기존 파일은 지우지 않는다."
+          : "저장 파일을 읽을 수 없어 이어서 작업할 수 없다. 기존 파일은 지우지 않는다.";
         renderTitle(true);
         announce(saveNote);
         return;
@@ -328,11 +354,28 @@ function renderTitle(resumable: boolean): void {
     });
     actions.append(resume);
   }
-  const fresh = el("button", resumable ? "btn btn--quiet" : "btn btn--primary", "새로 시작");
+  // 새 런은 **시작 즉시 저장**되므로 기존 진행을 바로 덮는다. UI 에 복구 수단이 없으니
+  // 이어받을 수 있는 세이브가 있으면 한 번 묻는다 (reviews/0055 F-1).
+  const guarded = saveState() === "ready";
+  const fresh = el("button", resumable ? "btn btn--quiet" : "btn btn--primary",
+    guarded && replacing ? "기존 진행 지우고 시작" : "새로 시작");
   fresh.type = "button";
-  fresh.addEventListener("click", () => start(undefined));
+  fresh.dataset["fresh"] = guarded && replacing ? "confirm" : "ask";
+  fresh.addEventListener("click", () => {
+    if (guarded && !replacing) {
+      replacing = true;
+      saveNote = "새로 시작하면 저장된 진행이 사라진다. 한 번 더 누르면 지우고 시작한다.";
+      renderTitle(resumable);
+      announce(saveNote);
+      return;
+    }
+    saveNote = undefined;
+    start(undefined);
+  });
   actions.append(fresh);
   host.append(actions);
+  // 보조기기뿐 아니라 **눈에도** 보여야 한다 (reviews/0055 F-3).
+  if (saveNote !== undefined) host.append(el("p", "screen-note screen-note--warn", saveNote));
 }
 
 /**

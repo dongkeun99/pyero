@@ -689,8 +689,8 @@ test("용어 설명이 계약과 어긋나지 않는다", () => {
     leak: ["방벽", "생존한", "사망한"],        // 생존자만 감소, 사망 시 보존
     overheat: ["6", "생존하면", "방벽"],       // threshold, 생존 시에만 제거
     power: ["1", "전투"],
-    weak: ["75%로 감소"],                      // ×3/4 — "75% 감소"(=25% 잔존)와 다르다
-    vulnerable: ["150%로 증가"],               // ×3/2
+    weak: ["25% 감소"],                        // ×3/4 = 25% 줄어든다 (오너 5차 판정: 변화량 표기)
+    vulnerable: ["50% 증가"],                  // ×3/2 = 50% 늘어난다
   };
   for (const [key, needles] of Object.entries(must)) {
     const entry = statusText[key];
@@ -700,6 +700,12 @@ test("용어 설명이 계약과 어긋나지 않는다", () => {
         `${key}: 계약이 못 박은 "${needle}"가 설명에 없다 — ${entry.text}`);
     }
   }
+  // 배율을 거꾸로 쓰면 규칙이 틀린다. 잘못된 표기가 들어오면 걸린다.
+  for (const [key, wrong] of [["weak", "75% 감소"], ["vulnerable", "150% 증가"]] as const) {
+    assert.ok(!statusText[key]!.text.includes(wrong),
+      key + ': 배율을 "' + wrong + '" 로 적었다 — 실제는 변화량 표기여야 한다');
+  }
+
   // 사망 폭발은 누출 피해와 방벽 처리가 **다르다.** 그 차이가 적혀 있어야 한다.
   const burst = termText["burst"];
   assert.ok(burst !== undefined, "사망 폭발 설명이 없다");
@@ -1097,10 +1103,11 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
     "전환점에서 설명이 화면을 넘는다: 끝 " + rightEdge + " > 폭 " + usable);
   assert.ok(leftEdge >= 0, "전환점에서 조작이 화면을 넘는다: 시작 " + leftEdge);
 
-  // 펼침이 페이지를 늘리지 않도록 높이는 **폭과 무관하게** 묶여 있어야 한다.
-  const base = cssBlocks(css, ".guides");
-  assert.ok(base.includes("max-height"), "설명 높이가 묶이지 않았다");
-  assert.ok(base.includes("overflow-y: auto"), "설명 안에서 스크롤되지 않는다");
+  // 펼침이 페이지를 늘리지 않도록 **묶음마다** 높이가 묶여 있어야 한다.
+  // 바깥 한 칸에 둘을 넣으면 용어 설명을 내리다 카드 설명이 따라 나온다 (오너 5차 판정).
+  const body = cssBlocks(css, ".guide-body");
+  assert.ok(body.includes("max-height"), "묶음 높이가 묶이지 않았다");
+  assert.ok(body.includes("overflow-y: auto"), "묶음 안에서 스크롤되지 않는다");
   assert.ok(guides.includes("max-height: 100%"), "여백 배치에서 꼬리말 선을 넘을 수 있다");
 
   // 중간 폭에서 본문 옆에 서면 본문이 좁아진다. 기본은 세로 쌓기다.

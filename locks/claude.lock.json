@@ -1,17 +1,20 @@
 {
   "actor": "claude",
-  "taskId": "m0-ui-margins",
+  "taskId": "m0-ui-feedback5",
   "paths": [
     "src/ui",
     "src/content/text/ko.ts",
+    "src/content/relics",
     "styles",
     "index.html",
     "tests/ui",
     "tests/content",
+    "docs/design",
     "locks/claude.lock.json",
-    "reviews/0048-ui-margins-claude.md",
-    "reviews/0050-ui-margins-claude.md"
+    "reviews/0052-barrier-persist-claude.md",
+    "reviews/0054-ui-feedback5-claude.md",
+    "reviews/0056-ui-feedback5-claude.md"
   ],
-  "createdAt": "2026-12-30T13:00:00Z",
-  "expiresAt": "2026-12-31T13:00:00Z"
+  "createdAt": "2026-12-30T14:00:00Z",
+  "expiresAt": "2026-12-31T14:00:00Z"
 }

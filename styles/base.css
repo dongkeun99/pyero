@@ -402,7 +402,6 @@ body {
 }
 
 /* 누가 나인지 — 오너가 첫 판에서 몰랐다 */
-.unit--you { border-color: var(--coolant); }
 .unit-you {
   display: inline-grid;
   place-items: center;
@@ -459,12 +458,12 @@ body {
 .layout { display: block; }
 .layout > .screen { margin-bottom: 1rem; }
 
-.guides {
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  /* 폭과 무관하게 높이를 묶는다. 묶지 않으면 펼칠 때 페이지가 길어진다. */
-  max-height: min(50vh, 24rem);
+.guides { display: flex; flex-direction: column; gap: 0.5rem; }
+
+/* 묶음마다 **자기 영역만** 스크롤한다. 바깥 한 칸에 둘을 넣으면 용어 설명을 내리다가
+   카드 설명이 따라 나온다 (오너 5차 판정). 머리글은 고정되고 항목만 움직인다. */
+.guide-body {
+  max-height: min(40vh, 18rem);
   overflow-y: auto;
   overscroll-behavior: contain;
 }
@@ -525,7 +524,7 @@ body {
 @media (max-width: 30rem) {
   /* 세로 모바일에는 우측이 없다. 게임 내용을 밀지 않도록 **아래**에 둔다 —
      접힌 상태로 위에 두면 매 화면에서 90px 가까이 먹는다. */
-  .guides { width: 100%; max-height: 50vh; }
+  .guides { width: 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -565,7 +564,9 @@ body {
     top: 0;
     left: calc(100% + 1.5rem);
     width: 15rem;
+    /* 꼬리말 가로선을 넘지 않는다. 안쪽 묶음이 각자 스크롤하므로 여기서 또 자르지 않는다. */
     max-height: 100%;
+    overflow-y: auto;
   }
   .screen > .topbar {
     position: absolute;
