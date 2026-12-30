@@ -1,11 +1,13 @@
 {
   "actor": "claude",
-  "taskId": "worklog-eod",
+  "taskId": "ssot-amendments",
   "paths": [
-    "docs/worklog.md",
+    "CLAUDE.md",
+    "config/ownership.json",
     "locks/claude.lock.json",
-    "reviews/0011-worklog-claude.md"
+    "reviews/0012-ssot-amendments-claude.md",
+    "reviews/0014-ssot-amendments-claude.md"
   ],
-  "createdAt": "2026-12-28T00:30:00Z",
-  "expiresAt": "2026-12-29T00:30:00Z"
+  "createdAt": "2026-12-30T04:05:32Z",
+  "expiresAt": "2026-12-31T04:05:32Z"
 }

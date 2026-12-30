@@ -37,6 +37,14 @@
 **R-2. 두 에이전트가 같은 파일을 동시에 수정하지 않는다.**
 작업 시작 전 `locks/<actor>.lock.json`에 변경 예정 경로를 선언한다. `scripts/check-ownership.mjs`가 상대 actor의 락과 교집합을 검사해 충돌 시 실패시킨다.
 
+**R-2.1 (R-2의 하위 조항). 저장소당 쓰기 가능한 Claude 세션은 동시에 하나다.**
+락은 **actor 단위이지 세션 단위가 아니다.** Claude 세션이 둘이면 둘 다 `locks/claude.lock.json` 하나를 공유하므로 나중 선언이 앞 선언을 조용히 덮어쓰고, 검사기는 같은 actor끼리의 충돌을 **구조적으로 검출하지 못한다.** 검사를 먼저 하고 쓰기를 나중에 해도 두 세션이 함께 검사를 통과하는 TOCTOU 경쟁은 남는다.
+
+- **저장소/worktree당 write-capable Claude coordinator는 동시에 하나이며, 다른 Claude 세션은 read-only다.**
+- **쓰기 가능한(`-s workspace-write`) `codex exec`는 전부 coordinator가 직렬화한다.** 읽기 전용 호출은 이 제약을 받지 않는다.
+- 쓰기 작업과 쓰기 가능한 `codex exec` 실행 전에 `ListAgents`로 같은 저장소에서 도는 다른 세션을 확인한다. 단 **`ListAgents`는 참고 수단일 뿐 다른 세션의 부재를 증명하지 못한다.** 중복 여부를 확인할 수 없으면 기존 담당 세션과 조정한 뒤에 쓴다.
+- **이 조항은 현재 honor-system이며 기계적 강제력이 없다.** 기존 락 파일에 `sessionId`만 추가하는 것으로는 덮어쓰기 경쟁을 막지 못한다. 강제력은 추적되는 actor 락과 **분리된 runtime writer lease**로만 얻는다 — 실행 전 wrapper가 원자적 exclusive-create(`wx`)로 획득하고, `sessionId`·PID/host·생성·heartbeat·만료 시각을 담으며, 정상 종료 시 해제하고 stale 회수는 로그를 남긴다. lease wrapper와 검사기는 Codex 소유(`scripts/**`)이므로 **별도 게이트**에서 도입한다 (`reviews/0005` F-7, Codex 동의).
+
 **R-3. Codex가 맡은 파트는 무조건, 항상, 먼저 Codex에게 검토를 요청한다.**
 예외 없다. 사소해 보여도 예외 없다. 완화 제안은 월권이다.
 
@@ -84,6 +92,7 @@
 | `tests/content/**`, `tests/ui/**` | 콘텐츠 무결성·UI 검증 |
 | `README.md`, `docs/user/**`, `LICENSE`, `LICENSE-assets` | 사용자 문서, 라이선스 |
 | `docs/worklog.md` | 작업 일지. 오너와 Claude가 함께 쓴다 (Codex 읽기 전용) |
+| `docs/design/**` | 콘텐츠·UI 설계 문서. 엔진이 지원해야 할 **기계 요구·use-case 표**를 여기 둔다. Codex 소유 `docs/contracts.md`(기계 스키마)의 **입력**이지 그 사본이 아니다 |
 | `CLAUDE.md`, `AGENTS.md` | 협업 SSOT와 포인터 |
 | `config/ownership.json` | 기계가독 소유권 정책 |
 
@@ -261,24 +270,40 @@ M1 이후로 미룸: PWA·완전 오프라인, 분석·원격 오류수집, 다�
 ### 9.1 Codex 호출 (Claude가 실행)
 
 ```bash
-# 검토 요청 (읽기 전용 — 파일을 쓰지 못하게 막는다)
-codex exec --skip-git-repo-check -s read-only -C /d/game \
+# 순수 질의 — 파일을 전혀 만들지 않는 설계 의견·사실 확인
+codex exec --skip-git-repo-check -s read-only -C /d/game -m <모델> \
+  -o "<출력파일>" - < "<프롬프트파일>"
+
+# 검토 요청 — 검토자도 자기 리뷰 파일은 써야 하므로 workspace-write
+codex exec --skip-git-repo-check -s workspace-write -C /d/game -m <모델> \
   -o "<출력파일>" - < "<프롬프트파일>"
 
 # 구현 요청 (쓰기 허용)
-codex exec --skip-git-repo-check -s workspace-write -C /d/game \
+codex exec --skip-git-repo-check -s workspace-write -C /d/game -m <모델> \
   -o "<출력파일>" - < "<프롬프트파일>"
 
 # 직전 세션 이어가기 (맥락 유지 — 왕복 검토에 사용)
-codex exec resume --last --skip-git-repo-check -o "<출력파일>" - < "<프롬프트파일>"
+codex exec resume --last --skip-git-repo-check -m <모델> -o "<출력파일>" - < "<프롬프트파일>"
 
 # 저장소 대상 코드리뷰
-codex exec review
+codex exec review -m <모델> -o "<출력파일>"
 ```
 
 **실측으로 확인한 함정:**
 
 - `codex exec resume`은 **`-s/--sandbox`와 `-C/--cd`를 받지 않는다.** 원 세션의 샌드박스·작업경로를 승계한다. 이 플래그를 붙이면 파싱 에러가 난다.
+- **`-m <모델>`을 반드시 명시하고, 값은 `codex debug models`로 조회한 카탈로그에서 고른다.**
+  - **모델 카탈로그는 서버가 정하고 예고 없이 바뀐다.** 2026-12-27에 동작하던 모델이 2026-12-30에는 퇴역해 거부됐다. 사흘이다. 그동안 CLI 버전·인증·구독은 전부 그대로였다.
+  - 카탈로그 밖 모델은 서버가 HTTP 400 `code: "model_not_found"`, `subreason: "model_not_in_accessible_catalog"`로 거부한다.
+  - **특정 모델 이름을 이 문서에 고정하지 않는다.** §9.3의 `Co-Authored-By` 모델명과 같은 표류 문제다. 호출할 때마다 `codex debug models`로 조회해 고르고, **실제 응답을 확인한 뒤** 본 작업에 쓴다. 쓰던 후보가 카탈로그에서 사라지면 현 카탈로그에서 다시 고른다. 그때그때의 실측 결과는 해당 라운드의 리뷰 파일에 남긴다.
+  - 이름만 보고 용도를 단정하지 않는다. 카탈로그에 리뷰처럼 보이는 이름이 있어도, 그것이 파일 작성과 §4 검토에 적합하다는 근거는 되지 못한다.
+  - **전역 `~/.codex/config.toml`의 `model`은 데스크톱 앱이 관리한다.** 그 값이 퇴역하면 모든 호출이 죽는다. 그래도 **전역 설정을 고쳐 해결하지 않는다** — 오너의 데스크톱 앱 동작에 영향을 주고 앱이 다시 덮어쓴다. 호출 단위 `-m` 덮어쓰기가 가역적이다.
+- **`codex exec`의 성공을 종료코드로 판정하지 않는다. 산출물의 존재와 크기만으로도 판정하지 않는다.**
+  - 모델이 거부돼도 **종료코드는 0이고 `-o` 출력은 0바이트**다.
+  - 크기만 보면 **직전 실행이 남긴 파일이나 "작업 불가" 한 줄도 통과한다.** 그러므로 **호출마다 새 `-o` 경로를 쓰고**, 비정상 종료·파일 누락·공백뿐인 내용은 실패로 처리한다.
+  - **호출 성공과 검토 통과는 별개다.** 검토 산출물은 리뷰 순번·기준 커밋 SHA·§4.2의 8개 절과 그 순서·유효한 판정 문자열(`통과`/`조건부 통과`/`반려`)·프롬프트가 요청한 필수 답변이 모두 있는지, 그리고 **허용 경로 밖 변경이 없는지**까지 대조해야 통과다.
+  - 모델 응답 확인용 프로브는 **기대 응답과 전체 일치**로 판정한다. 부분 문자열 매칭은 쓰지 않는다.
+- **`codex exec`는 프롬프트와 진행 로그를 stderr로, 최종 메시지만 stdout으로 낸다** (실측: 프롬프트의 `France`는 stderr에만, 답변 `Paris`는 stdout에만 나타난다). 따라서 **`2>&1`로 합친 출력에서 센티넬을 grep하면 자기 프롬프트가 잡혀 거짓 성공이 된다.** 실제로 이 실수를 두 번 했고 두 번 다 "후보 전부 동작"이라는 정반대 결론을 냈다. 스트림을 분리하거나 `-o` 파일 내용으로 판정한다.
 - 프롬프트는 파일로 쓰고 stdin으로 넘긴다(`- < file`). 셸 인용 사고를 피한다.
 - `-o`로 마지막 메시지를 파일에 받는다. 터미널 출력만 믿지 않는다.
 - **검토 단계에 `-s read-only`를 쓰면 안 된다.** 검토자도 자기 리뷰 파일(`reviews/<순번>-<주제>-<작성자>.md`)은 써야 하는데 읽기 전용이 그것까지 막는다. 실제로 한 번 이 실수를 했다.
@@ -299,12 +324,18 @@ node scripts/build.mjs      # dist/ 생성
 
 - Claude가 actor별로 경로를 분리 staging해 커밋한다(R-6).
 - author/committer는 **오너 신원을 유지한다.** 공개 이력의 저작자 출처를 왜곡하지 않기 위해서다.
-- 작업·검토 출처는 트레일러로 남긴다:
+- 작업·검토 출처는 트레일러로 남긴다. **세 줄을 모든 커밋에 붙인다:**
 
   ```
   Agent: codex
   Reviewed-By-Agent: claude
+  Co-Authored-By: Claude Opus 5 <noreply@anthropic.com>
   ```
+
+  - `Agent:` — 그 커밋의 경로를 **실제로 작성한** actor (`claude` 또는 `codex`).
+  - `Reviewed-By-Agent:` — §4 게이트에서 **교차검토한** 상대 actor.
+  - `Co-Authored-By:` — 커밋을 **실제로 생성한** Claude Code 세션. R-6에 따라 커밋은 항상 Claude가 하므로 이 줄은 `Agent:` 값과 무관하게 모든 커밋에 들어간다. author/committer가 오너 신원을 유지하는 이상(위 항목) 이것이 모델 기여를 표기하는 유일한 수단이다.
+    - 이름 부분은 **그 커밋을 실제로 생성한 모델**을 적는다. 위 예시의 `Claude Opus 5`는 현재 모델이며, 모델이 바뀌면 값도 바뀐다. 주소는 `<noreply@anthropic.com>`로 고정한다. **이 줄을 과거 커밋에 맞춰 소급 수정하지 않는다** — 이력은 당시 사실의 기록이다.
 
 ---
 

@@ -56,6 +56,7 @@
     { "pattern": "index.html", "owner": "claude", "note": "빌드가 자산 경로를 주입하는 템플릿. 빌드는 이 원본을 수정하지 않고 dist/index.html 을 생성한다" },
     { "pattern": "styles/**", "owner": "claude" },
     { "pattern": "public/**", "owner": "claude", "note": "빌드가 그대로 복사. 에셋 추가가 빌드 스크립트 수정을 유발하면 계약 위반" },
+    { "pattern": "docs/design/**", "owner": "claude", "note": "콘텐츠·UI 설계 문서. 엔진이 지원해야 할 기계 요구·use-case 표. docs/contracts.md(Codex 소유 기계 스키마)의 입력이다" },
     { "pattern": "docs/user/**", "owner": "claude" },
     { "pattern": "docs/worklog.md", "owner": "claude", "note": "작업 일지. 오너와 Claude가 함께 쓴다. Codex는 읽기 전용" },
     { "pattern": "CLAUDE.md", "owner": "claude", "note": "규칙 SSOT" },
