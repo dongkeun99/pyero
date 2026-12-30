@@ -1,20 +1,20 @@
 {
   "actor": "claude",
-  "taskId": "m0-ui-feedback5",
+  "taskId": "m0-ui-feedback6",
   "paths": [
     "src/ui",
     "src/content/text/ko.ts",
-    "src/content/relics",
     "styles",
     "index.html",
     "tests/ui",
     "tests/content",
     "docs/design",
     "locks/claude.lock.json",
-    "reviews/0052-barrier-persist-claude.md",
-    "reviews/0054-ui-feedback5-claude.md",
-    "reviews/0056-ui-feedback5-claude.md"
+    "reviews/0058-anytime-save-claude.md",
+    "reviews/0060-ui-feedback6-claude.md",
+    "reviews/0062-ui-feedback6-claude.md",
+    "docs/worklog.md"
   ],
-  "createdAt": "2026-12-30T14:00:00Z",
-  "expiresAt": "2026-12-31T14:00:00Z"
+  "createdAt": "2026-12-31T00:00:00Z",
+  "expiresAt": "2027-01-01T00:00:00Z"
 }

@@ -466,8 +466,9 @@ test("run_start 만 있으면 되돌릴 수 없다", () => {
   assert.equal(undo(campaign, game), undefined);
 });
 
-test("맵 화면에서는 되돌릴 수 없다 — 저장 체크포인트를 거스르지 않는다", () => {
-  // 세이브는 맵에서만 쓴다. 맵을 넘어 되돌리면 저장소가 메모리보다 앞서게 된다.
+test("맵 화면에서는 되돌릴 수 없다 — 고른 길은 닫힌다", () => {
+  // 폐로의 전제다. 저장이 맵 전용이던 때는 저장소·메모리 불일치를 막는 장치이기도 했지만,
+  // 이제 그 역할은 `undoOnce` 의 즉시 저장이 맡는다 (REQ-50).
   for (const seed of [7, 101, 20261230]) {
     const { game, id } = fresh(seed);
     let guard = 0;
@@ -1112,4 +1113,48 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
 
   // 중간 폭에서 본문 옆에 서면 본문이 좁아진다. 기본은 세로 쌓기다.
   assert.ok(cssBlocks(css, ".layout").includes("display: block"), "기본 배치가 세로 쌓기가 아니다");
+});
+
+test("설명 본문 상한은 가장 짧은 무대에 맞춰 묶여 있다", () => {
+  // 자체발견 S-1. 상한을 `min(28vh, 12rem)` 으로 두면 **경로 화면에서 넘친다.**
+  // 1536x695 에서 경로 화면의 무대는 369px 인데 본문 둘이 384px 를 먹어
+  // 설명 내용이 꼬리말 선(638)을 114px 넘어갔다. 무대 높이는 내용이 정하므로
+  // 뷰포트가 커져도 그대로인데 `vh` 는 같이 커진다 — 그래서 `rem` 으로 묶어야 한다.
+  // 8.5rem(136px) 에서 둘 다 펼친 내용 바닥이 608 로 선 안에 들어오는 것을 실측했다.
+  // 이 값을 키우면 그 실측이 무효가 되므로 여기서 막는다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const REM = 16;
+  const DIGITS = "0123456789.";
+  const remPx = (text: string, label: string): number => {
+    const at = text.indexOf("rem");
+    assert.ok(at > 0, label + " 에서 rem 값을 찾지 못했다");
+    let i = at - 1;
+    while (i >= 0 && DIGITS.includes(text.charAt(i))) i--;
+    const raw = text.slice(i + 1, at);
+    assert.ok(raw.length > 0, label + " 의 rem 앞에 숫자가 없다");
+    return Number(raw) * REM;
+  };
+
+  const at80 = css.indexOf("@media (min-width: 80rem)");
+  assert.ok(at80 >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
+  const wide = css.slice(at80, css.indexOf(NEWLINE + "}" + NEWLINE, at80));
+
+  const at = wide.indexOf(".layout > .guides .guide-body");
+  assert.ok(at >= 0, "여백 배치에 본문 상한 규칙이 없다 — 상한이 뷰포트 기준으로 돌아갔다");
+  const rule = wide.slice(at, wide.indexOf("}", at));
+  const capAt = rule.indexOf("max-height:");
+  assert.ok(capAt >= 0, "본문 상한에 max-height 가 없다");
+  const cap = remPx(rule.slice(capAt), "본문 상한");
+  assert.ok(cap <= 8.5 * REM,
+    "본문 상한이 실측으로 보증한 8.5rem 을 넘는다: " + cap + "px. " +
+    "키우려면 경로 화면에서 둘 다 펼친 내용 바닥이 꼬리말 선 안에 있는지 다시 재고 " +
+    "그 수치를 reviews 에 남겨라.");
+
+  // 더 짧은 뷰포트에서는 `vh` 가 추가로 조여야 한다.
+  assert.ok(rule.slice(capAt).indexOf("vh") > 0, "짧은 뷰포트를 묶는 vh 항이 사라졌다");
+
+  // 각자 자기 안에서만 스크롤한다 (오너 6차 판정). 바깥 한 칸에 둘을 넣으면 안 된다.
+  const base = css.slice(css.indexOf(".guide-body {"));
+  assert.ok(base.slice(0, base.indexOf("}")).includes("overflow-y: auto"),
+    "본문이 자기 스크롤을 잃었다");
 });

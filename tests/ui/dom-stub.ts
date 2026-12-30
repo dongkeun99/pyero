@@ -24,10 +24,16 @@ export type StubNode = {
   readonly children: StubNode[];
   readonly listeners: Record<string, (() => void)[]>;
   childElementCount: number;
+  /** 확인 상자가 쓰는 것들. 대역이라 실제 레이아웃은 없다. */
+  inert: boolean;
+  isConnected: boolean;
+  parent: StubNode | undefined;
+  remove(): void;
   append(...nodes: StubNode[]): void;
   replaceChildren(...nodes: StubNode[]): void;
   setAttribute(name: string, value: string): void;
   getAttribute(name: string): string | null;
+  removeAttribute(name: string): void;
   addEventListener(name: string, fn: () => void): void;
   focus(): void;
   querySelector(selector: string): StubNode | null;
@@ -53,12 +59,21 @@ export class StubElement {}
 export function makeNode(tag: string): StubNode {
   const node: StubNode = Object.assign(new StubElement(), {
     tag, className: "", textContent: "", id: "", type: "", tabIndex: 0,
-    disabled: false, open: false,
+    disabled: false, open: false, inert: false, isConnected: true, parent: undefined,
     dataset: {}, style: {}, attrs: {}, children: [], listeners: {},
     childElementCount: 0,
     append(...nodes: StubNode[]) {
-      for (const child of nodes) { node.children.push(child); }
+      for (const child of nodes) { child.parent = node; node.children.push(child); }
       node.childElementCount = node.children.filter(c => c.tag !== "#text").length;
+    },
+    remove() {
+      const owner = node.parent;
+      if (owner === undefined) return;
+      const at = owner.children.indexOf(node);
+      if (at >= 0) owner.children.splice(at, 1);
+      owner.childElementCount = owner.children.filter(c => c.tag !== "#text").length;
+      node.parent = undefined;
+      node.isConnected = false;
     },
     replaceChildren(...nodes: StubNode[]) {
       node.children.length = 0;
@@ -66,6 +81,7 @@ export function makeNode(tag: string): StubNode {
     },
     setAttribute(name: string, value: string) { node.attrs[name] = value; },
     getAttribute(name: string) { return node.attrs[name] ?? null; },
+    removeAttribute(name: string) { delete node.attrs[name]; },
     addEventListener(name: string, fn: () => void) { (node.listeners[name] ??= []).push(fn); },
     focus() { /* 대역에서는 포커스를 흉내 내지 않는다 */ },
     querySelector(selector: string): StubNode | null {

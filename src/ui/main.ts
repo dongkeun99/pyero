@@ -13,7 +13,7 @@
 import { campaign } from "../content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../core/map.ts";
 import { load, save, SaveError } from "../core/save.ts";
-import { announce, el, paint, type Handlers } from "./dom.ts";
+import { announce, askModal, el, paint, type Handlers } from "./dom.ts";
 import { buildView, nextCommandId, undo, undoDepth, type Action } from "./model.ts";
 
 const BUILD_META = "pyero-build";
@@ -40,6 +40,19 @@ let byKeyboard = false;
  * **다른 판의 세이브를 이 판의 것처럼 안내**하게 된다 (reviews/0055 F-2).
  */
 let savedThisRun = false;
+/** 마지막 저장 시각. "저장됨" 표시가 이것을 본다. */
+let savedAtMs = 0;
+/**
+ * **마지막 저장 시도**가 성공했는지. `savedThisRun` 은 과거에 한 번이라도 성공했는지를
+ * 뜻하므로, 방금 실패한 수에도 "저장됨"이 뜬다 (reviews/0061 F-4).
+ */
+let lastSaveOk = false;
+/** 켜져 있는 주기 저장 타이머. 한 번에 하나만 돈다. */
+let idleTimer: ReturnType<typeof setInterval> | undefined;
+/** 떠 있는 확인 상자를 닫는 함수. 화면을 다시 그리기 전에 반드시 닫아야 리스너가 남지 않는다. */
+let closeModal: (() => void) | undefined;
+/** "저장됨" 표시를 지우기 위한 예약. 수를 두지 않아도 스스로 사라져야 한다. */
+let markTimer: ReturnType<typeof setTimeout> | undefined;
 /** "새로 시작"이 기존 진행을 지우기 전에 한 번 묻는 상태. */
 let replacing = false;
 /**
@@ -109,13 +122,20 @@ function renderBuildInfo(): void {
   target.textContent = id === "dev" ? "개발 빌드" : `빌드 ${id}`;
 }
 
-/** 세이브는 노드 경계에서만 쓴다 (REQ-50). 실패해도 플레이를 막지 않는다. */
+/**
+ * 저장. **오너 6차 판정으로 노드 경계 제한이 풀렸다** — 수를 둘 때마다, 그리고
+ * 턴이 길어지면 10초마다 저장한다 (REQ-50 개정). 실패해도 플레이를 막지 않는다.
+ */
 function persist(): void {
   if (game === undefined) return;
-  if (game.snapshot()?.screen !== "map") return;
+  const screen = game.snapshot()?.screen;
+  // 끝난 판은 이어받을 것이 없다.
+  if (screen === undefined || screen === "victory" || screen === "defeat") return;
   try {
     save(campaign, localStorage, game, new Date().toISOString());
     savedThisRun = true;
+    lastSaveOk = true;
+    savedAtMs = Date.now();
     saveNote = undefined;
   } catch (error) {
     // 읽을 수 없는 기존 세이브가 있으면 엔진이 덮어쓰기를 거부한다.
@@ -123,6 +143,7 @@ function persist(): void {
     // 손상·미지원·파싱 오류는 모두 "기존 파일을 읽을 수 없다"는 같은 원인이다.
     // §5.5 대로 지우지 않으므로 이 런의 진행은 저장되지 않는다. 그 사실을 분명히 적는다.
     void error;
+    lastSaveOk = false;
     // 기존 파일 때문에 막히는 일은 없어졌다 (reviews/0053). 남은 원인은 저장소 쓰기 실패다.
     saveNote = savedThisRun
       ? "이번 저장에 실패했다. 이 판의 앞선 저장 구역까지는 남아 있다."
@@ -136,25 +157,30 @@ function dispatch(move: Action["move"]): void {
   if (!game.dispatch(command)) return;
   picked = undefined;
   leaving = false;
+  // **수를 둘 때마다 한 번만 저장한다.** 두 번 부르면 직전 수가 백업에서 밀려난다
+  // (reviews/0061 F-1). 카드 사용·턴 종료·보상 선택이 전부 여기를 지난다.
   persist();
+  restartIdleSave();
   render();
 }
 
 /**
- * 나가기 확인 문구. **지금 진행은 어느 경우에도 사라진다** — 세이브는 맵에서만 쓰므로
- * 마지막 체크포인트 이후는 저장돼 있지 않다. 저장본 상태에 따라 뒷말만 달라진다.
+ * 나가기 확인 문구. 이제 수마다 저장하므로 **마지막 성공한 저장 지점**이 재개 지점이다.
+ * 저장이 실패한 뒤의 수는 기록돼 있지 않다. 저장본 상태에 따라 뒷말이 달라진다.
  */
 function leaveWarning(): string {
   const head = "한 번 더 누르면 메인으로 나간다. ";
   // **이 판이 저장됐는지**가 먼저다. 저장소에 세이브가 있다는 것만으로
   // "마지막 저장 구역부터"라고 말하면 **다른 판의 세이브**를 이 판처럼 안내한다 (reviews/0055 F-2).
   if (savedThisRun) {
-    // 세이브는 맵에서만 쓴다. 전투·보상 중이면 그 구역 진행은 저장돼 있지 않다.
-    return head + "이 판의 마지막으로 저장된 구역부터 다시 시작한다.";
+    // 이제 수마다 저장한다. 마지막 **성공한** 저장 지점이 곧 재개 지점이다.
+    return lastSaveOk
+      ? head + "이 판은 방금까지 저장됐다. 그 지점부터 다시 시작한다."
+      : head + "이 판의 마지막으로 저장된 지점부터 다시 시작한다. 그 뒤 수는 저장되지 않았다.";
   }
   switch (saveState()) {
     case "ready":
-      return head + "이 판은 아직 저장되지 않았다. 이어서 작업은 다른 판을 연다.";
+      return head + "이 판은 아직 저장되지 않았다. 이어서 하기는 다른 판을 연다.";
     case "stale":
       return head + "이 판은 저장되지 않았고, 저장본은 이 판본과 호환되지 않아 이어받지 못한다.";
     case "broken":
@@ -171,7 +197,9 @@ function leaveWarning(): string {
  * Codex 설계 질의가 건 세 조건을 지킨다:
  * 1. `run_start` 는 지우지 않는다 (`undoDepth` 가 막는다).
  * 2. **성공했을 때만** 참조를 교체한다. 재생이 거부되면 기존 런과 저장소를 그대로 둔다.
- * 3. 저장은 맵 화면에서만 — 되돌리기 범위가 구역 안이라 체크포인트를 거스르지 않는다.
+ * 3. 되돌린 **직후에 저장한다.** 저장이 맵 전용이던 때는 구역 안으로 묶는 것만으로
+ *    저장소가 메모리보다 앞서는 일이 없었지만, 이제는 모든 비종료 화면에서 저장하므로
+ *    (REQ-50) 갈아탄 런을 즉시 기록해야 새로고침 때 무른 수가 되살아나지 않는다.
  */
 function undoOnce(): void {
   if (game === undefined) return;
@@ -180,11 +208,32 @@ function undoOnce(): void {
   game = candidate;
   picked = undefined;
   leaving = false;
+  // 되돌린 직후에도 저장한다. 안 하면 새로고침 때 되돌리기 전 상태가 살아난다 (reviews/0058 F-2).
+  persist();
+  restartIdleSave();
   render();
 }
 
 const handlers: Handlers = {
-  onAct: action => dispatch(action.move),
+  onAct: action => {
+    // 전력이 남은 채 턴을 넘기면 한 번 묻는다 (오너 6차 판정).
+    const left = game === undefined ? 0 : buildView(game.snapshot()!, campaign).energyLeft ?? 0;
+    if (action.key === "end" && left > 0) {
+      const host = stage();
+      if (host !== null) {
+        closeModal = askModal(host, {
+          title: "턴 종료 하시겠습니까?",
+          body: `아직 사용할 수 있는 전력이 ${left} 남아 있습니다.`,
+          cancel: "취소",
+          confirm: "턴 종료",
+        },
+        () => { closeModal = undefined; },
+        () => { closeModal = undefined; dispatch(action.move); });
+        return;
+      }
+    }
+    dispatch(action.move);
+  },
   onPickCard: key => {
     if (picked === key) { picked = undefined; render(); return; }
     // 대상 지정이 필요 없는 카드(적이 하나거나 self/all)는 한 번에 실행한다.
@@ -213,6 +262,9 @@ const handlers: Handlers = {
     picked = undefined;
     lastScreen = undefined;
     game = undefined;
+    stopIdleSave();
+    if (markTimer !== undefined) { clearTimeout(markTimer); markTimer = undefined; }
+    if (closeModal !== undefined) { closeModal(); closeModal = undefined; }
     boot();
     // 타이틀은 새 화면이다. 위에서 시작하고 포커스를 제목에 둔다 (reviews/0043 F-4).
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -220,20 +272,62 @@ const handlers: Handlers = {
   },
 };
 
+/**
+ * 10초 주기 저장. 카드를 고르는 동안에는 입력이 없어 수 단위 저장만으로는 오래 비게 된다
+ * (오너 6차 판정). 수를 둘 때마다 다시 센다.
+ */
+/** 주기 저장을 멈춘다. 타이틀·승패·오류에서는 돌 이유가 없다 (reviews/0061 F-2). */
+function stopIdleSave(): void {
+  if (idleTimer !== undefined) clearInterval(idleTimer);
+  idleTimer = undefined;
+}
+
+/**
+ * 10초 주기 저장. 카드를 고르는 동안에는 입력이 없어 수 단위 저장만으로는 오래 비게 된다.
+ *
+ * **간격 검사를 또 두지 않는다** — 틱이 9,999ms 에 오면 건너뛰고 다음 틱까지 10초를 더 기다린다
+ * (reviews/0061 F-2). 수를 둘 때마다 타이머를 다시 깔므로 간격은 타이머가 보장한다.
+ */
+function restartIdleSave(): void {
+  stopIdleSave();
+  idleTimer = setInterval(() => {
+    if (game === undefined) { stopIdleSave(); return; }
+    const screen = game.snapshot()?.screen;
+    if (screen === "victory" || screen === "defeat") { stopIdleSave(); return; }
+    persist();
+    // **확인 상자가 떠 있으면 다시 그리지 않는다.** 그리면 상자가 사라지고 포커스를 빼앗는다
+    // (reviews/0061 F-3). 저장 자체는 하고 표시만 다음 입력에서 갱신한다.
+    if (closeModal === undefined) render();
+  }, 10_000);
+}
+
 function render(): void {
   const host = stage();
   if (host === null || game === undefined) return;
+  // 화면을 통째로 갈면 상자가 사라지면서 리스너만 남아 Tab 이 막힌다 (reviews/0061 F-3).
+  if (closeModal !== undefined) { closeModal(); closeModal = undefined; }
   const snapshot = game.snapshot();
   if (snapshot === undefined) return;
   const view = buildView(snapshot, campaign, picked === undefined ? {} : { picked });
   // 되돌릴 수 없으면 버튼을 아예 내보내지 않는다. 눌리지 않는 버튼을 두지 않는다.
   // exactOptionalPropertyTypes 이므로 undefined 를 넣지 않고 **키를 뺀다.**
   const { onUndo: _hidden, ...withoutUndo } = handlers;
-  const live: Handlers = undoDepth(game) > 0 ? handlers : withoutUndo;
+  const base: Handlers = undoDepth(game) > 0 ? handlers : withoutUndo;
+  // **마지막 시도가 성공했을 때만** 알린다. 실패 경고와 함께 뜨면 거짓말이 된다.
+  const fresh = lastSaveOk && saveNote === undefined && Date.now() - savedAtMs < 4000;
+  // 수를 두지 않아도 스스로 사라져야 한다 (reviews/0061 F-4).
+  if (markTimer !== undefined) clearTimeout(markTimer);
+  if (fresh) {
+    markTimer = setTimeout(() => { markTimer = undefined; if (closeModal === undefined) render(); },
+      4000 - (Date.now() - savedAtMs));
+  }
+  const live: Handlers = fresh ? { ...base, savedMark: "저장됨" } : base;
   void _hidden;
   const warning = leaving ? leaveWarning() : undefined;
   // 화면을 통째로 다시 그리므로 스크롤이 날아간다. **같은 화면 안의 수**라면 보던 자리를 지킨다
   // (오너 2차 판정: "카드 클릭 시 최상단으로 이동"). 화면이 바뀌면 위에서 시작하는 게 맞다.
+  // 끝난 판에서는 주기 저장이 돌 이유가 없다 (reviews/0061 F-2).
+  if (view.screen === "victory" || view.screen === "defeat") stopIdleSave();
   const keep = view.screen === lastScreen;
   const offset = window.scrollY;
   // 설명 패널은 통째로 다시 만들어지므로 **안쪽 스크롤도** 잃는다.
@@ -291,9 +385,11 @@ function start(resumed: Game | undefined): void {
     run.dispatch(startCommand(campaign, newSeed(), nextCommandId(run)));
     game = run;
     // **시작 즉시 저장한다.** 전에는 1구역을 끝내야 처음 저장돼서, 그 전에 나가면
-    // 저장소에 **이전 런**이 남아 "이어서 작업"이 옛 게임을 불러왔다.
+    // 저장소에 **이전 런**이 남아 "이어서 하기"가 옛 게임을 불러왔다.
     persist();
   }
+  // 새 런과 이어받은 런 **둘 다** 주기를 시작한다 (reviews/0061 F-2).
+  restartIdleSave();
   render();
 }
 
@@ -327,7 +423,7 @@ function renderTitle(resumable: boolean): void {
 
   const actions = el("div", "actions");
   if (resumable) {
-    const resume = el("button", "btn btn--primary", "이어서 작업");
+    const resume = el("button", "btn btn--primary", "이어서 하기");
     resume.type = "button";
     resume.addEventListener("click", () => {
       // load 실패와 start 실패를 섞지 않는다 (reviews/0034 F-3).
@@ -339,7 +435,7 @@ function renderTitle(resumable: boolean): void {
         // 쓰기 성공도 미리 약속하지 않는다. 저장소가 막혀 있을 수 있다.
         saveNote = error instanceof SaveError && error.code === "version_mismatch"
           ? "저장본이 이 판본과 호환되지 않아 이어받을 수 없다. 기존 파일은 지우지 않는다."
-          : "저장 파일을 읽을 수 없어 이어서 작업할 수 없다. 기존 파일은 지우지 않는다.";
+          : "저장 파일을 읽을 수 없어 이어서 할 수 없다. 기존 파일은 지우지 않는다.";
         renderTitle(true);
         announce(saveNote);
         return;

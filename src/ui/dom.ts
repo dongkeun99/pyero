@@ -34,6 +34,92 @@ function meterList(meters: readonly Meter[]): HTMLElement {
   return list;
 }
 
+/**
+ * 화면 안 확인 상자. 브라우저 `confirm` 은 쓰지 않는다 —
+ * 모달이 화면을 막고 보조기기 흐름을 끊는다 (reviews/0034 에서 같은 판단을 했다).
+ *
+ * 포커스를 상자 안에 가두고 Escape 로 취소한다. 취소가 기본이다.
+ */
+export type Choice = {
+  readonly title: string;
+  readonly body: string;
+  readonly cancel: string;
+  readonly confirm: string;
+};
+
+export function askModal(host: HTMLElement, choice: Choice,
+                         onCancel: () => void, onConfirm: () => void): () => void {
+  const veil = el("div", "veil");
+  const box = el("div", "modal");
+  box.setAttribute("role", "dialog");
+  box.setAttribute("aria-modal", "true");
+
+  const title = el("h3", "modal-title", choice.title);
+  title.id = "modal-title";
+  box.setAttribute("aria-labelledby", title.id);
+  box.append(title);
+  box.append(el("p", "modal-body", choice.body));
+
+  const row = el("div", "modal-row");
+  const no = el("button", "btn btn--quiet", choice.cancel);
+  no.type = "button";
+  const yes = el("button", "btn btn--primary", choice.confirm);
+  yes.type = "button";
+  // 왼쪽이 취소, 오른쪽이 확정이다 (오너 6차 판정).
+  row.append(no);
+  row.append(yes);
+  box.append(row);
+  veil.append(box);
+
+  let done = false;
+  const close = (run: () => void) => {
+    if (done) return;
+    done = true;
+    veil.remove();
+    document.removeEventListener("keydown", onKey, true);
+    run();
+  };
+  function onKey(event: KeyboardEvent): void {
+    if (event.key === "Escape") { event.preventDefault(); close(onCancel); return; }
+    if (event.key !== "Tab") return;
+    // 포커스를 상자 안에 가둔다.
+    const inside = document.activeElement === no || document.activeElement === yes;
+    if (!inside) { event.preventDefault(); no.focus(); return; }
+    event.preventDefault();
+    (document.activeElement === no ? yes : no).focus();
+  }
+  // 바깥을 눌러도 취소한다. 실수로 확정되지 않게 기본은 취소다.
+  veil.addEventListener("click", event => { if (event.target === veil) close(onCancel); });
+  document.addEventListener("keydown", onKey, true);
+
+  // 뒤쪽은 조작 대상이 아니다. inert 를 받지 못하는 브라우저를 위해 aria-hidden 도 둔다.
+  const behind = [...host.children].filter(node => node !== veil);
+  for (const node of behind) {
+    if (node instanceof HTMLElement) { node.inert = true; node.setAttribute("aria-hidden", "true"); }
+  }
+  const restore = () => {
+    for (const node of behind) {
+      if (node instanceof HTMLElement) { node.inert = false; node.removeAttribute("aria-hidden"); }
+    }
+  };
+
+  host.append(veil);
+  // 취소하면 부른 자리로 포커스를 돌려준다.
+  const caller = document.activeElement;
+  no.focus();
+
+  const finish = (run: () => void) => close(() => {
+    restore();
+    if (caller instanceof HTMLElement && caller.isConnected) caller.focus();
+    run();
+  });
+  no.addEventListener("click", () => finish(onCancel));
+  yes.addEventListener("click", () => finish(onConfirm));
+
+  /** 바깥에서 강제로 닫는다. **리스너를 반드시 정리**해야 Tab 이 막히지 않는다. */
+  return () => close(() => { restore(); });
+}
+
 /** 아래를 가리키는 화살표. 열리면 위를 보도록 CSS 가 돌린다. 장식이라 보조기기에서 숨긴다. */
 function chevron(): HTMLElement {
   const mark = el("span", "chev");
@@ -53,7 +139,9 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
   const aside = el("aside", "guides");
   aside.setAttribute("aria-label", "설명");
   for (const guide of guides) {
+    // 상자마다 자기 영역만 가진다. 바깥에는 스크롤이 없다 (오너 6차 판정).
     const box = el("details", "guide");
+    box.setAttribute("aria-label", guide.title);
     box.open = open.has(guide.key);
     const head = el("summary", "guide-head");
     head.append(el("span", "guide-title", guide.title));
@@ -173,6 +261,8 @@ export type Handlers = {
   readonly onLeave?: () => void;
   /** 설명 접힘 상태를 UI 쪽에 기록한다. 게임 상태가 아니므로 dispatch 하지 않는다. */
   readonly onToggleGuide?: (key: string, isOpen: boolean) => void;
+  /** 방금 저장됐는지. 제목 오른쪽에 표시한다 (오너 6차 판정). */
+  readonly savedMark?: string;
 };
 
 /** 화면 위쪽 조작줄. 게임 조작이 아니라 **세션 조작**이라 손패와 떼어 놓는다. */
@@ -218,7 +308,17 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   title.id = "screen-title";
   // 화면이 통째로 갈리므로 포커스를 받을 자리가 필요하다 (reviews/0034 F-2).
   title.tabIndex = -1;
-  root.append(title);
+  if (handlers.savedMark !== undefined) {
+    // 제목과 한 줄에 둔다. 저장이 언제 일어나는지 플레이어가 볼 수 있어야 한다.
+    const head = el("div", "screen-head");
+    head.append(title);
+    const mark = el("p", "saved-mark", handlers.savedMark);
+    mark.setAttribute("role", "status");
+    head.append(mark);
+    root.append(head);
+  } else {
+    root.append(title);
+  }
   root.append(el("p", "screen-lead", view.lead));
   root.append(meterList(view.meters));
 

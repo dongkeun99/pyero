@@ -79,6 +79,8 @@ export type View = {
   readonly glossary: readonly Term[];
   /** 화면 우측에서 언제든 열어 보는 설명. 접힘 상태는 UI 가 들고 있는다. */
   readonly guides: readonly Guide[];
+  /** 전투에서 남은 전력. 턴을 넘기기 전에 물을지 UI 가 이것으로 정한다. */
+  readonly energyLeft?: number;
 };
 
 /** 펼쳐 보는 설명 한 묶음. 항목을 또 한 번 펼친다 (2단 접힘). */
@@ -498,6 +500,7 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
 
     return {
       screen: s.screen, title: head.title, lead: head.lead, meters, glossary,
+      energyLeft: battle.energy,
       // 전투에서는 **손에 든 카드**만 설명한다. 덱 전체를 나열하면 읽히지 않는다.
       guides: guidesFor(campaign, battle.zones.hand.flatMap(i => {
         const held = battle.deck.find(d => d.id === i);
@@ -547,14 +550,14 @@ export type Run = ReturnType<typeof createRun>;
  * 두 가지를 동시에 지키는 선이다:
  *
  * 1. 폐로의 전제 — "고른 길은 닫히고, 덱은 그 선택의 기록으로 남는다."
- * 2. **저장 체크포인트를 거슬러 올라가지 않는다.** 세이브는 맵 화면에서만 쓰므로
- *    (REQ-50), 맵을 넘어 되돌리면 저장소가 메모리보다 앞서게 된다. 그 상태로
- *    새로고침하면 이미 무른 선택이 되살아난다. 범위를 구역 안으로 묶으면
- *    그 불일치가 **생길 수 없다.** (Codex 설계 질의 3번 답변)
+ * 2. **구역 경계를 넘지 않는다.** 저장이 맵 화면 전용이던 때는 이것이 저장소와
+ *    메모리의 불일치를 막는 장치이기도 했다 (Codex 설계 질의 3번 답변). 이제는
+ *    모든 비종료 화면에서 저장하므로(REQ-50) 그 역할은 `undoOnce` 의 즉시 저장이
+ *    맡고, 여기 남은 이유는 위 1번 전제뿐이다.
  */
 export function undoDepth(run: Run): number {
   if (run.snapshot() === undefined) return 0;
-  // 맵 화면에서는 되돌리지 않는다 — 방금 저장된 지점이다.
+  // 맵 화면에서는 되돌리지 않는다 — 고른 길이 닫힌 지점이다.
   if (run.snapshot()?.screen === "map") return 0;
   const commands = run.record().commands;
   let depth = 0;
