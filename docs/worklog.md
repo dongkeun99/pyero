@@ -15,6 +15,196 @@
 
 ---
 
+## 2026-12-30 (수) — SSOT 개정 4건 · Codex 파이프라인 복구
+
+### 한 일
+
+**상태 점검 (세션 시작)**
+
+저장소 clean, `main` = `origin/main` = `55437aa3b6af54ac891aceb69106192a6a7081c6`. 실행한 명령과 실제 출력:
+
+```
+node scripts/check-ownership.mjs --actor claude --all
+  → 종료 0 | 통과: 45개 경로 검사, 0개 ignored 제외 (전체 정책 감사).
+npx tsc --noEmit            → 종료 0
+npm test                    → 종료 0 | tests 23 / pass 23 / fail 0
+node scripts/build.mjs      → 종료 0 | 빌드 완료: dist/index.html, JS 1개, CSS 1개
+node scripts/smoke.mjs      → 종료 0 | smoke 통과: 3개 파일, 음원 제외 13505 bytes
+curl -s -o /dev/null -w '%{http_code} %{size_download}' https://dongkeun99.github.io/pyero/
+  → 200 2202
+```
+
+- 배포본 `<meta name="pyero-build">` = `55437aa3b6af54ac891aceb69106192a6a7081c6+content-m0-bootstrap` — 당시 HEAD와 **전체 SHA 일치**. 미치환 `{{PYERO_*}}` 토큰 0개.
+- **`src/core/` 와 `src/content/` 는 빈 디렉터리이고 구현 파일이 0개다** (2026-12-27 22:43 생성, `find src -type f` 결과는 `src/ui/main.ts` 하나뿐). 처음에 "`src/core/` 는 존재하지 않는다"고 적었으나 **틀렸다** — `-type f` 로만 확인해 빈 디렉터리를 놓쳤다 (`reviews/0016` 4번 지적, `test -d src/core` → TRUE).
+- 엔진·RNG·리플레이·효과 큐 구현 0, 콘텐츠 0. 지금까지 완성된 것은 협업 규칙 + 툴체인 + 배포 파이프라인이고 **§7 기준 달성도는 0이다.**
+- `npm run replay:golden` 은 여전히 공허하게 통과한다 (`--test-name-pattern="replay golden"` 에 걸리는 테스트 0개, 파일 3개가 그냥 통과로 집계).
+
+**SSOT 개정 4건 — 게이트 `0012` → `0013` → `0014` 통과**
+
+커밋 `0d01e7a`(Agent: claude, 5경로) / `57c2c40`(Agent: codex, 1경로), push 완료. 커밋별 소유권 강제 검사 종료 0 (6경로).
+
+1. **`docs/design/` 소유권 등록** — `config/ownership.json` 과 `CLAUDE.md` §3 표 **양쪽**. `다음 할 일` 1번의 선행조건이 풀렸다.
+   - 문구만 고치고 효과를 확인 안 하는 사고를 막으려 프로브 3종으로 검증했다:
+
+     ```
+     node scripts/check-ownership.mjs --actor claude --files docs/design/m0-engine-requirements.md
+       → 종료 0 | 통과: 1개 경로 검사
+     node scripts/check-ownership.mjs --actor claude --files docs/notes/scratch.md
+       → 종료 1 | 위반: ... 소유자가 지정되지 않은 경로다
+     node scripts/check-ownership.mjs --actor codex  --files docs/design/m0-engine-requirements.md
+       → 종료 1 | 위반: ... 소유자는 claude이며 현재 actor codex가 수정할 수 없다
+     ```
+
+     즉 `docs/design/` 만 열렸고 **`unmatched: deny` 의 보호 범위는 줄지 않았다.**
+2. **R-2.1 신설** — 저장소/worktree당 write-capable Claude coordinator 하나, 다른 세션은 read-only, 쓰기 가능한 `codex exec` 는 전부 coordinator가 직렬화.
+3. **§9.3에 `Co-Authored-By` 명시** — 실제 커밋 6개 전부에 있었는데 규약엔 없었다. 이름은 그 커밋을 실제로 생성한 모델을 적고 **과거 커밋에 소급 수정하지 않는다.**
+4. **§9.1 Codex 호출 규약 전면 개정** — 아래 `막힌 곳` 1번이 발단. 라운드 중간에 추가된 네 번째 건이다.
+
+**GitHub 보안 상태 확인 (이전 `다음 할 일` 5번)**
+- `secret_scanning` **enabled**, `secret_scanning_push_protection` **enabled**. 이전 기록 작성 시점 이후에 켜졌다.
+- **남은 것:** `vulnerability-alerts` 는 GET → 404(비활성), `dependabot_security_updates` disabled.
+
+### 막힌 곳 / 에러
+
+**1. Codex 모델 카탈로그가 교체돼 `codex exec` 가 전면 실패 — 해결됨**
+
+- 증상: 교차검토 1·2차 시도가 **종료코드 0 + `-o` 출력 0바이트**로 끝났다. 리뷰 파일이 안 생긴 것으로만 알아챘다.
+- 1차 오진: `~/.codex/auth.json` 의 `id_token` 이 3일 전(2026-12-27T14:17:13Z) 만료된 것을 보고 인증 만료로 단정 → **오너에게 재로그인을 요청했다.**
+- **재로그인 후에도 똑같이 거부됐다.** 데스크톱 앱 번들 바이너리(0.144.2)로 호출해야 서버 원문이 나왔다:
+  `HTTP 400 code: "model_not_found", subreason: "model_not_in_accessible_catalog"`
+- 확인된 사실: `codex debug models` 가 반환한 **그 시점 그 계정의 접근 가능 카탈로그에 `gpt-5.6-sol` 이 없다.** 2026-12-30T04:2x UTC 실측 11개: `gpt-6.3-astra` · `gpt-6.2-astra` · `gpt-6.2-sol` · `gpt-6.1-terra` · `gpt-6.1-sol` · `gpt-6-astra` · `gpt-6-sol` · `gpt-6-luna` · `gpt-5.6-luna` · `gpt-reserve` · `codex-auto-review`. (같은 세션 후반 재조회에서도 동일한 11개였다.)
+  - `gpt-5.6-luna` 는 남아 있으므로 **"5.6 세대 전면 퇴역"은 입증되지 않았다.**
+  - **"전면 실패"는 이 세션에서 시도한 호출로 한정한다.** 시도한 후보는 `gpt-5.6-sol`·`gpt-5.6`·`gpt-5.6-codex`·`gpt-5.1-codex`·`gpt-5.1-codex-max`·`gpt-5.1-codex-mini`·`gpt-5.1`·`gpt-5.2`·`gpt-5.2-codex`·`gpt-5`·`gpt-5-codex`·`gpt-5-codex-mini`·`o3`·`codex-mini-latest` 이고 **전수 조사가 아니다.**
+- 12/27 세션 rollout(`~/.codex/sessions/2026/12/27/rollout-2026-12-27T23-53-47-...jsonl`)에는 `payload.cli_version 0.180.0`·`payload.originator codex_exec`(`session_meta` 레코드), `payload.model gpt-5.6-sol`(`turn_context` 레코드)로 **정상 동작한 기록**이 있다.
+- **단정하지 않는 것:** 사흘 사이 인증·구독이 불변이었다거나 카탈로그가 **유일한** 변경 원인이라는 것은 **증명되지 않았다.** 확인된 것은 (a) 12/27에 그 모델로 동작한 기록, (b) 12/30에 그 모델이 카탈로그에 없다는 조회 결과, (c) 재로그인으로 토큰을 새로 받아도 시도한 후보가 계속 거부됐다는 사실, (d) 그 시점 토큰의 구독 claim 이 `plus` / 2026-12-09~2027-01-09 였다는 것뿐이다. 서버 측에 다른 변화가 함께 있었을 가능성은 배제하지 못한다.
+- 해결: `-m gpt-6.3-astra` 로 호출 성공(응답 실측 확인). **전역 `~/.codex/config.toml` 은 고치지 않았다** — 오너의 데스크톱 앱에 영향을 주고 앱이 다시 덮어쓴다.
+- **교훈: 프로젝트 밖 요인으로 협업 파이프라인 전체가 멈출 수 있다. 사흘이면 충분했다.**
+
+**2. 내 검증 프로브가 두 번 거짓 성공을 냈다 — 해결됨**
+
+- 모델 후보를 훑으며 `codex exec` 출력을 `2>&1` 로 합쳐 센티넬을 grep했다. 1차 `OK`, 2차 `BANANA`. **두 번 다 "후보 전부 동작"이라는 정반대 결론**을 냈고, 그 거짓 목록을 §9.1에 적어놨다가 `-o` 재검증으로 발견해 정정했다.
+- 원인을 처음엔 "stdout 에코"로 적었으나 **그것도 틀렸다.** 스트림 분리 실측:
+
+  | | 프롬프트의 `France` | 답변 `Paris` |
+  |---|---|---|
+  | stdout | **0회** | 1회 |
+  | stderr | **1회** | 1회 |
+
+  에코는 **stderr**로 간다. 진짜 원인은 `2>&1` 로 stderr를 끌어들인 것이다.
+- **교훈: 자동 검증 수단 자체를 검증하지 않으면 초록불이 아무것도 보증하지 않는다.** `replay:golden` 이 공허하게 통과하는 것과 같은 구조다.
+
+**3. 오진으로 오너에게 불필요한 작업을 시켰다 — 교훈**
+
+증상 하나(만료된 `id_token`)를 보고 원인으로 단정해 오너에게 재로그인을 요청했다. 재로그인 후에도 증상이 그대로였으니 **그 요청은 헛수고였다.** 실제 원인에 닿은 것은 `codex debug models` 와 데스크톱 앱 바이너리의 서버 원문이었고, 둘 다 **오너 없이 내가 돌릴 수 있는 명령**이었다. ("10초 만에 끝났다"고 적었던 것은 측정값이 아니라 추정이므로 걷어낸다 — `reviews/0016` 1번.)
+
+**교훈: 오너를 움직이기 전에, 에이전트가 자기 권한으로 끝까지 좁힐 수 있는지부터 확인한다.** 특히 `codex debug models` 처럼 권위 있는 출처를 조회하는 명령이 있는데 증상만 보고 사람에게 넘긴 것이 잘못이다.
+
+**4. heredoc 경유로 백슬래시가 소실 — 우회함**
+
+`node - <<EOF` 로 넘긴 JS 소스에서 역슬래시 두 개가 하나로 접혀 문자열 리터럴이 깨졌다. 매칭 건수 assert를 걸어둔 덕에 **파일이 손상되기 전에 중단**됐다. 우회: 역슬래시를 `@@BS@@` 자리표시자로 넣고 `String.fromCharCode(92)` 로 치환. 긴 한국어 문서를 heredoc로 쓰는 것도 실패했으므로(이 항목을 쓸 때 실제로 겪음) **분량이 크면 파일 쓰기 도구를 쓴다.**
+
+**5. Codex가 자기 락을 선언하지 못했다 (`0013` 라운드) — 다음 라운드에서 해소됨**
+
+- `0013` 당시: 내가 프롬프트에 "네가 쓰는 파일은 리뷰 파일 하나뿐"이라고 못박아 **자기 락 갱신까지 막았다.** 그 시점 `locks/codex.lock.json` 은 12/28 만료 상태 그대로였고, Codex가 `0013` §5-5에 절차상 한계로 보고했다.
+- **해소:** 바로 다음 라운드(`0016`) 프롬프트에서 허용 경로를 **자기 리뷰 파일 + `locks/codex.lock.json` 둘**로 바꿨다. Codex가 `taskId: worklog-crossreview` 로 두 경로를 선언하고 락을 갱신한 뒤 리뷰를 작성했다. 이후 교차검토도 이 방식을 따른다.
+- **단 `0013` 당시의 선언 누락 자체는 소급 해소되지 않는다** (`reviews/0016` 6번).
+
+**6. `check-ownership.mjs` 의 상대 경로 결함 — 미해결, Codex 소유 별도 게이트**
+
+Codex가 자기 소유 검사기에서 발견: `normalizePath` 가 경로 내부의 상위 디렉터리 이동을 처리하지 않아 **`docs/design/../contracts.md` 와 `docs/contracts.md` 가 다른 소유자로 판정된다**(앞은 종료 0, 뒤는 1). 같은 파일인데 판정이 갈린다. Git이 열거하는 정상 경로에는 영향이 없고 직접 입력하는 사전 검사에 한정된다.
+
+### 다음 할 일
+
+**1. M0 수직 슬라이스 — 선행조건이 풀렸으므로 이제 본 작업 (§7)**
+
+`docs/design/` 소유권 등록이 끝났다. 이전 판에 적은 착수 순서 셋을 그대로 따른다:
+
+1. **Claude: 스키마 비종속 '기계 요구 / use-case 표'** → `docs/design/`
+2. **Codex: `docs/contracts.md` effect primitive 스키마 + core 타입·effect queue 계약 + 최소 replay harness** — 게이트 거침
+3. **Claude: 그 계약에 맞춘 선언형 콘텐츠 전체** (카드 18 / 적 4 / 유물 3 / 맵 6노드)
+
+> `npm run replay:golden` 은 **실제 golden이 없어 공허하게 통과한다.** 이 하네스가 생기기 전까지 그 초록불은 아무것도 보증하지 않는다.
+
+가장 버그가 숨기 좋은 곳은 §5.3의 **phase 경계 중첩 trigger 해결 순서**다. 이전 판에 적어둔 연쇄(누출 군체 사망 → 사망 트리거 → 잔류 회로 드로우 → 과열 코어 → 과열 임계 판정)를 **의도적으로 설계해** fixture로 강제 노출시킨다.
+
+**2. runtime writer lease wrapper·검사기 (Codex 소유, 별도 게이트)**
+
+R-2.1은 지금 **honor-system이고 기계적 강제력이 0이다.** 실행 전 wrapper가 원자적 exclusive-create로 lease를 획득하고, `sessionId`·PID/host·생성·heartbeat·만료 시각을 담으며, 정상 종료 시 해제하고 stale 회수는 로그를 남긴다. 기존 락 파일에 `sessionId` 만 더하는 것은 TOCTOU를 못 막아 불충분하다 (`reviews/0005` F-7, `0013` F-1).
+
+**3. `normalizePath` 상대 경로 처리 (Codex 소유, 별도 게이트)**
+
+위 `막힌 곳` 6번. 비정상 경로 거부 + 회귀 테스트.
+
+**4. 상표 KIPRIS 수동 조회 (§6.4-4) — 사람만 할 수 있음**
+
+`폐로` / `廃爐` / `PYERO` 를 **9류·41류** 기준으로 http://www.kipris.or.kr 에서 직접 조회. JS 기반이라 자동 조회 불가. 1차 웹 검색 결과는 12/27 `메모 / 결정` 참고. 저장소 내용이 아직 적어 이름 변경 비용이 낮은 지금이 적기다.
+
+**5. GitHub 보안 — 절반 남음**
+
+`secret scanning`·`push protection` 은 **이미 켜져 있다**(이번 세션 확인). 남은 것:
+- `gh api -X PUT repos/dongkeun99/pyero/vulnerability-alerts` (현재 GET → 404)
+- Dependabot security updates 활성화
+
+**6. 세로 모바일 폭 실측 (§6.3) — 미검증**
+
+Chrome이 Windows 최소 창 너비 783px 아래로 리사이즈를 거부해 390px를 실측하지 못했다. 레이아웃은 단일 컬럼 + `max-width: 44rem` + `flex-wrap` 이라 동작할 것으로 보이나 **추정이므로 통과 처리하지 않았다.** M0 완료 조건이다.
+
+**7. 배포 워크플로의 남은 Node 20 deprecation**
+
+지금은 경고일 뿐이다. Codex 소유(`.github/**`). **경고 대상과 직접 참조는 집합이 다르므로 분리해서 본다** (`reviews/0016` 5번 — 이전 판은 이 둘을 섞어 `configure-pages` 를 빠뜨렸다).
+
+run `52680670894` 로그 원문:
+`Node.js 20 but are being forced to run on Node.js 24: actions/configure-pages@v5, actions/deploy-pages@v4, actions/upload-artifact@v4`
+
+| 액션 | 경고 대상 | `deploy-pages.yml` 직접 참조 | 우리가 직접 올릴 수 있나 |
+|---|---|---|---|
+| `actions/configure-pages@v5` | **예** | 예 (40행) | **예 — 이전 판이 빠뜨린 항목** |
+| `actions/deploy-pages@v4` | **예** | 예 (46행) | **예** |
+| `actions/upload-artifact@v4` | **예** | 아니오 | 아니오 — `upload-pages-artifact` 의 **내부 호출** |
+| `actions/upload-pages-artifact@v3` | 아니오 | 예 (41행) | 해당 없음 (경고 대상이 아님) |
+
+즉 **직접 버전을 올릴 수 있는 경고 대상은 `configure-pages` 와 `deploy-pages` 둘**이다. 상위 버전이 실제로 출시됐는지는 별개로 확인해야 한다.
+
+**8. 오너 직접 3판 이상 플레이 판정 (§6.3) — M0 완료 조건**
+
+자동 테스트는 정확성만 보증하고 **재미는 보증하지 않는다.** 플레이할 게임이 생긴 뒤의 일이다.
+
+### 메모 / 결정
+
+**`codex exec` 호출 규약이 바뀌었다 — 다음 세션은 §9.1을 먼저 읽을 것**
+
+- **모델 이름을 추측하지 말고 `codex debug models` 로 조회한다.** 그것이 유일한 권위 출처다. 카탈로그는 서버가 정하고 예고 없이 바뀐다.
+- **특정 모델 이름을 `CLAUDE.md` 에 고정하지 않는다.** §9.3의 `Co-Authored-By` 모델명과 같은 표류 문제다. 그때그때 실측 결과는 해당 라운드 리뷰 파일에 남긴다.
+- **종료코드로도 산출물 크기만으로도 성공을 판정하지 않는다.** 호출마다 새 `-o` 경로를 쓴다. 크기만 보면 직전 실행이 남긴 파일이나 "작업 불가" 한 줄도 통과한다.
+- **호출 성공과 검토 통과는 별개다.** 검토 산출물은 순번·기준 SHA·§4.2의 8개 절과 순서·유효 판정 문자열·요청한 필수 답변·허용 경로 밖 변경 유무까지 대조해야 통과다. 이 규약을 `0013` 에 실제로 적용한 결과가 `reviews/0014` §3.1이다.
+- 순수 질의(`-s read-only`)와 검토 요청(`-s workspace-write`) 예시를 분리했다. 기존 첫 예시는 `# 검토 요청 (읽기 전용)` 인데 **같은 절의 함정 목록이 "검토에 read-only를 쓰지 말라"고 명시**해 자기모순이었고, 그 상태로 두 라운드를 돌았다.
+
+**교차검토가 실제로 값을 했다**
+
+Codex `0013` 은 **조건부 통과 + 필수 수정 4건**을 냈다. 성격이 다른 둘로 나뉜다 (`reviews/0016` 1번이 내 최초 분류가 틀렸다고 지적해 정정한다).
+
+**요구 이관 누락·표류 위험 (필수 ①②):**
+
+- R-2.1에서 `reviews/0005` F-7의 **조직 규칙 세 가지(coordinator 단일성·다른 세션 read-only·쓰기 가능 호출 직렬화)를 통째로 빠뜨렸다.** lease 기술 요구만 옮겼다. "동시에 쓰지 않는다"만으로는 두 세션이 **교대로** 락을 덮는 경로가 남는다.
+- 내가 §9.3에서 "모델명을 SSOT에 박으면 표류한다"고 지적해 놓고 **같은 라운드에서 §9.1에 모델 11개 목록을 박았다.** 동형 결함을 스스로 저질렀다.
+
+**내 사실 오류 (필수 ③④):**
+
+- **"`codex exec` 가 프롬프트를 stdout에 에코한다"가 틀렸다.** 에코는 stderr로 가고 stdout에는 최종 메시지만 나온다. 내 재현 명령이 `2>&1` 이라 스트림을 구분할 근거 자체가 없었다.
+- **거부 범위·변경 범위·측정 시점을 과하게 단정했다.** "모든 모델"(실제로는 시도한 후보 한정), "3건"(최종 4건), "45경로"(측정 시점마다 다름).
+
+자기검토만 돌렸으면 넷 다 통과했을 것이다. R-4의 대칭 게이트가 형식이 아니라는 증거다. 이 일지 자체도 `0016` 에서 **반려**를 받아 다섯 건을 고쳤다.
+
+**`ListAgents` 는 부재를 증명하지 못한다**
+
+R-2.1에 "다른 세션 확인"을 적었지만, 이 세션의 목록에는 자기 자신만 보인다. **참고 수단일 뿐이다.** 확인할 수 없으면 기존 담당 세션과 조정한 뒤 쓴다 (`0013` F-1).
+
+**경로 수는 반드시 측정 시점과 함께 적는다**
+
+`--all` 은 인덱스와 미추적 파일을 합쳐 세므로 **리뷰 파일을 쓸 때마다 수가 는다.** 이번 라운드에서 45(0012 전) → 46(0012 후) → 47(0013 후) → 48(0014 후)로 움직였다. 시점 없는 숫자는 다음 세션을 혼란시킨다.
+
+---
+
 ## 2026-12-27 (일) — 프로젝트 셋업 · 저장소 생성 · 최초 푸시 · 공개 배포
 
 ### 한 일
