@@ -1,16 +1,12 @@
 {
   "actor": "claude",
-  "taskId": "m0-ui",
+  "taskId": "worklog-m0-stage3-ui",
   "paths": [
-    "src/ui",
-    "index.html",
-    "styles",
-    "tests/ui",
-    "src/content/text/ko.ts",
+    "docs/worklog.md",
     "locks/claude.lock.json",
-    "reviews/0033-m0-ui-claude.md",
-    "reviews/0035-m0-ui-claude.md"
+    "reviews/0036-worklog-claude.md",
+    "reviews/0038-worklog-claude.md"
   ],
-  "createdAt": "2026-12-30T07:40:00Z",
-  "expiresAt": "2026-12-31T07:40:00Z"
+  "createdAt": "2026-12-30T09:10:00Z",
+  "expiresAt": "2026-12-31T09:10:00Z"
 }
