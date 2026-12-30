@@ -15,7 +15,7 @@
 
 ---
 
-## 2026-12-30 (수) — SSOT 개정 4건 · Codex 파이프라인 복구
+## 2026-12-30 (수) — SSOT 개정 4건 · Codex 파이프라인 복구 · M0 1단계~2-B
 
 ### 한 일
 
@@ -63,6 +63,99 @@ curl -s -o /dev/null -w '%{http_code} %{size_download}' https://dongkeun99.githu
 **GitHub 보안 상태 확인 (이전 `다음 할 일` 5번)**
 - `secret_scanning` **enabled**, `secret_scanning_push_protection` **enabled**. 이전 기록 작성 시점 이후에 켜졌다.
 - **남은 것:** `vulnerability-alerts` 는 GET → 404(비활성), `dependabot_security_updates` disabled.
+
+**— 15:45 업데이트: M0 1단계 · 2-A · 2-B 완료**
+
+오늘 커밋 10개 · 푸시 5회. CI·배포 전부 success. **커밋 시각은 15:45, 배포 확인은 15:50 전후다** — 아래 수치는 그 시점 측정값이다.
+
+재현 명령과 종료값 (2-B 완료 시점, 로컬):
+
+```
+npx tsc --noEmit                      → 종료 0
+node --test "tests/**/*.test.ts"      → 종료 0 | tests 63 / pass 63 / fail 0
+npm run replay:golden                 → 종료 0 | tests 12 / pass 12 / fail 0
+node scripts/build.mjs                → 종료 0 | JS 10개, CSS 1개
+node scripts/smoke.mjs                → 종료 0 | 12개 파일, 초기 전송량 13505 bytes, dist 총량 49048 bytes  (로컬 식별자 dev)
+node scripts/check-ownership.mjs --actor claude --all → 종료 0 | 82개 경로
+```
+
+CI·배포 근거: **2-A는 CI run `52691253519`(`82f44e0`), 2-B는 CI run `52697280188`(`45f0180`)**. 두 run 모두 전 단계 success이고 각각의 `workflow_run` 배포도 success다. 배포본 `<meta name="pyero-build">`가 매번 그 커밋 SHA와 일치했다.
+
+```
+45f0180 15:45 docs: cross-review M0 2-B and correct the contradictory barrier fixture   (claude, 3경로)
+e33a2ed 15:45 feat(core): fix the M0 engine contracts and verify every section 13 fixture (codex, 25경로)
+82f44e0 15:01 docs: add Claude cross-review of the M0 2-A harness                        (claude, 2경로)
+2cc3306 15:01 feat(core): add the deterministic replay harness for M0 stage 2-A          (codex, 15경로)
+cd1d0f4 14:27 docs: add Codex cross-review of the M0 engine requirements                 (codex, 2경로)
+892d891 14:27 docs(design): specify M0 engine requirements and interaction fixtures      (claude, 4경로)
+```
+
+**M0 1단계 — 요구 문서 (`0018` → `0019` 반려 → `0020` 통과)**
+
+`docs/design/m0-engine-requirements.md` 신규. **커밋 `892d891` 시점에는 REQ-1~51과 REQ-52a~d**였고(`git show 892d891:docs/design/...`로 확인), **REQ-52 본체와 REQ-53은 2-B 라운드(`45f0180`)에서 추가**됐다. 현재 REQ-1~53 · VAL-1~10 · OPEN 6건(Codex 전부 인수). `docs/design/**` 소유권 등록 이후 **이 경로의 첫 파일**이고, 등록이 실파일로 CI를 통과한 것도 이때가 처음이다(`reviews/0012` F-3이 "합성 프로브로만 검증됐다"고 남긴 항목).
+
+게이트: `0018`(자기검토 **조건부 통과**) → `0019`(**반려**, 필수 수정 **총 6건**) → `0020`(재검토 통과).
+
+`0019`의 **1번이 차단급이었다**: REQ-15는 누출을 "소유자 턴 종료"에 발동시켜 놓고 §13 fixture는 적의 누출을 **플레이어** 턴 종료에 발동시켰다. 적의 소유자 턴 종료는 적 턴 종료이므로 **계약대로 구현하면 그 계약이 요구하는 golden이 실패한다.** 누출을 플레이어 턴 종료 ②에서 전원 1회 처리로 통일하고 약화·취약 감소만 소유자 기준으로 분리해 해소했다.
+
+나머지 5건: 자원 요구(초기 드로우·에너지·카드 비용·다수 적 행동 순서) **통째 누락**, 플레이어 턴 종료 밖의 승리 판정 시점 **없음**, 맵 분기가 경로마다 전투 횟수를 달라지게 함, REQ-6은 **월권으로 부분 반려**(등록 알고리즘은 Codex 소유), §13 fixture의 재현 조건과 변형 보강, 참조 오류 4건.
+
+> **정정:** 초판에 "차단급 1건 + 그 외 6건"으로 적었는데 **이중 계산**이었다. `0019` §6은 누출 모순을 **포함해** 총 6건이다 (`reviews/0028` 5.3).
+
+**M0 2-A — 재현 하네스 (`0021` 통과 → `0022` 조건부 통과 → `0023` 통과)**
+
+`src/core/` **5파일**(rng·hash·effect-queue·engine·replay), 테스트 **35/35**. (자기검토 `0021` 초안 시점은 33/1이었고 필수 수정 3건 반영 후 `0023`과 2-A CI에서 35/1이 됐다.)
+
+- named RNG stream 4종, canonical 해시(FNV-1a 64, 키 정렬), 레코더(적용된 canonical command만), 최초 차이 진단(턴 + trace 인덱스 + 상태 단독 불일치 구별)
+- 공격 카드 1장 + 적 1종으로 3턴 승리 관통. fixture는 `tests/_fixtures/`에 뒀다 — `src/content/**`는 Claude 소유라 침범 0건
+- **`npm run replay:golden`의 공허한 통과가 해소됐다.** 이전엔 `--test-name-pattern`에 걸리는 테스트가 0개였다
+
+**변조 5종을 Claude가 직접 재현**(golden 백업 → 변조 → 확인 → 해시로 원복 대조): 최종 해시 한 글자 → `상태 단독 불일치`, `trace[53].damage` 6→7 → `turn=2 trace[53] 기대/실제`, 마지막 행 삭제 → `기대 레코드 끝`, 중간 삽입 → 인덱스 밀림, `streams.combat.draws` → `streams 불일치`.
+
+**golden 수치를 fixture만으로 손 재계산**해 6건 일치 확인: 적 17→11→5→0, 플레이어 15→12→7, `5−6`을 0으로 자르는 HP 하한.
+
+Claude 교차검토 필수 수정 3건 — **셋 다 "초록불이 거짓말하게 되는" 계열**:
+
+1. `replay:golden`이 **단일 파일 경로를 하드코딩**했다. 2-B가 `tests/replay/`에 fixture 테스트를 추가하면 돌지 않는다 → glob으로 교체. probe 파일을 넣어 2개 실행을 확인했다
+2. `smoke.mjs`가 **미참조 파일까지 "전송량"으로** 셌다. 13,505 → 27,670으로 뛰었는데 방문자 실제 전송량은 그대로였다 → **초기 전송량 / dist 총량 분리 보고**
+3. `stateHash`가 `BattleState`를 **구조분해로 고정 열거**해, 새 게임플레이 필드가 조용히 해시에서 빠질 수 있었다 → Codex가 **`satisfies Record<keyof BattleState, unknown>`** 로 막았다. 제안한 런타임 가드보다 강하다 — `tsc`가 `hash.ts(26,5) TS1360`으로 **컴파일 타임에** 실패한다
+
+**M0 2-B — 계약 확정 (`0024` 통과 → `0025` 조건부 통과 → `0026` 통과)**
+
+`docs/contracts.md`의 **TBD 4개를 전부 확정**(163행). `src/core/`가 **9파일**로 확장(2-A의 rng·hash·effect-queue·engine·**replay** 5개 + types·combat·map·save 4개), 테스트 **63/63**, golden **12/12**. (자기검토 `0024` 초안 시점은 60/11이었고 필수 수정 1건 반영 후 `0026`과 2-B CI에서 63/12가 됐다.)
+
+> **정정:** 초판에 "8파일"로 적고 목록에서 `replay.ts`를 빠뜨렸다 (`reviews/0028` 5.3).
+
+- 상태 5종(누출·과열·출력·약화·취약) · 방벽 · 사망 트리거 · 유물 · 다수 적 배치순 · phase 하위 단계 전체
+- 6노드 맵(N3·N5 분기), 카드/유물 보상, 휴식, 세이브 envelope(`pyero:save:v1` + backup + checksum + 비파괴적 거부, `save-v1.json` 동결)
+- **§13 fixture 전부가 실제 해결기로 검증된다** — base · V1~V7 · barrier · modifiers
+
+**§13 기준 trace가 설계 문서의 손으로 쓴 T01~T25와 25/25 순서 일치한다.** 요구를 먼저 적고 구현이 따라온 것이 확인됐다.
+
+**V-7 재귀 치환을 Claude가 직접 수행**해 FIFO를 증명했다. `enqueue`가 drain 중 즉시 실행하도록 바꾸니:
+
+| | FIFO (정상) | 재귀 (결함) |
+|---|---|---|
+| trace[21] | `leak_burst source=enemyB` | `attack source=probe` |
+| 사인 | `enemyB:leak_burst` | `probe` |
+| 폐기 목록 | `["enemyB:relic:circuit:draw","probe:attack"]` | `["enemyB:leak_burst","enemyB:relic:circuit:draw"]` |
+
+**`pending=2`는 양쪽이 같다.** 개수가 아니라 내용과 사인이 판별한다. 이로써 `reviews/0022` F-7("엔진 경로에서는 중첩 효과가 발생하지 않는다")이 닫혔다 — 2-A에서는 `attack()`이 enqueue 직후 drain해 대기 길이가 1을 넘지 않았고 FIFO는 단위 테스트로만 증명됐다.
+
+**2-A 이월 3건 반영 확인:** RNG 시드를 `"seed:name"`의 FNV-1a 32 파생으로(`rngVersion: mulberry32-fnv32-v2`), 에너지·드로우를 `battle.rules`로, golden 갱신 절차를 계약에 명문화("**변경 사유 없는 갱신은 반려한다**").
+
+**F-2 수정이 여기서 값을 했다.** core가 9파일로 늘어 dist 총량이 크게 뛰었지만 **초기 전송량은 변하지 않았다.** 분리 보고가 없었다면 "전송량 3.6배"로 오독했을 것이다.
+
+**로컬과 배포 수치를 구분해 적는다** (12/27 `메모`가 이미 남긴 교훈인데 초판에서 또 어겼다 — `reviews/0028` 5.3):
+
+| 측정 | 초기 전송량 | dist 총량 | 빌드 식별자 |
+|---|---|---|---|
+| 로컬 (`npm run smoke`) | **13,505** | 27,670 → **49,048** | `dev` |
+| CI·Pages | **13,563** | 27,728 → **49,106** | `<전체 SHA>+content-m0-bootstrap` |
+
+차이 58바이트는 전부 HTML의 빌드 식별자 길이다. 배포본 실측: HTML **2,202** + CSS 6,598 + JS 4,763 = 13,563. **2,202는 HTML 단독 수치이지 전송량 총합이 아니다.**
+
+**GitHub 보안·배포 액션 재확인(15:50):** `secret_scanning`·`push_protection` enabled 유지, `dependabot_security_updates` **disabled**, `vulnerability-alerts` **404(비활성)**. 배포 워크플로는 `configure-pages@v5`·`upload-pages-artifact@v3`·`deploy-pages@v4` 그대로다.
 
 ### 막힌 곳 / 에러
 
@@ -113,61 +206,112 @@ curl -s -o /dev/null -w '%{http_code} %{size_download}' https://dongkeun99.githu
 
 Codex가 자기 소유 검사기에서 발견: `normalizePath` 가 경로 내부의 상위 디렉터리 이동을 처리하지 않아 **`docs/design/../contracts.md` 와 `docs/contracts.md` 가 다른 소유자로 판정된다**(앞은 종료 0, 뒤는 1). 같은 파일인데 판정이 갈린다. Git이 열거하는 정상 경로에는 영향이 없고 직접 입력하는 사전 검사에 한정된다.
 
+**7. 내가 심은 모순이 구현을 비틀었다 — 해결됨 (2-B)**
+
+요구 문서 §13.5가 "플레이어 방벽 5, **취약 1중첩**"에서 사망 폭발이 `floor(4.5)=4`가 된다고 적었다. 그런데 **REQ-2 ②가 플레이어 소유 취약을 ③ 이전에 감소시킨다.** 해결 시점에 취약은 0이므로 **성립 불가한 기대값**이었다.
+
+Codex는 모순된 요구 둘을 동시에 만족시키려 `combat.ts`에서 **등록 시점의 취약을 스냅샷**했다(`const exposed = !!s.statuses.vulnerable;`). 그 결과 한 피해 계산 안에 타이밍이 둘 섞였고, **등록과 해결 사이에 유물이 취약을 부여하면 무시**된다 — REQ-42e("상태는 부여 즉시 유효")와 충돌한다. Codex는 이 사실을 계약 문서와 코드 주석에 **숨기지 않고 명시**하고 교차검토를 요청했다.
+
+**요구를 고치는 쪽을 택했다.** §13.5에서 취약을 빼고(판별력은 방벽만으로 온전하다 — 취약은 애초에 그 fixture의 목적이 아니었다), **REQ-53**("모든 피해 보정은 해결 시점에 읽는다. 한 피해 계산 안에 서로 다른 타이밍을 섞지 않는다")을 신설하고, 보정 경로는 **§13.6**으로 분리했다.
+
+Codex의 수정이 권고보다 강했다: 스냅샷만 지운 게 아니라 **`hit()` 시그니처에서 덮어쓰기 매개변수를 제거**해, 되살리려 하면 `TS2554: Expected 3-4 arguments, but got 5`로 **타입 에러**가 난다. 회귀 테스트 2건도 추가했고 그중 `second queued burst sees vulnerable applied by the first death relic`는 Codex가 스스로 우려한 확장 사례를 그대로 박은 것이다.
+
+**교훈: 요구 문서의 모순은 구현에서 하이브리드 규칙으로 나타난다.** 구현이 이상하면 요구를 먼저 의심한다.
+
+**8. 내 검증·해석이 거짓 결과를 낸 사례가 누적 6건 — 미해결 습관 문제**
+
+**아래는 전수가 아니라 기록에 남은 표본이다.** 전부 **대상이 아니라 내 검사 쪽**이 틀렸다. (리뷰 산출물 검증에서 정규식이 거짓 ✗를 낸 사례 등 리뷰에만 적힌 것이 더 있다 — `reviews/0028` 5.5가 누락을 지적했다.)
+
+| # | 사례 | 결과 |
+|---|---|---|
+| 1·2 | `codex exec` 출력을 `2>&1`로 합쳐 센티넬 grep (`OK`, `BANANA`) | "후보 전부 동작" — 전부 거부였다 |
+| 3 | 정규식이 굵은 글씨 위치를 놓침 (`**최종 HP 18**`) | 거짓 불일치 |
+| 4 | 본문 산문을 trace 레코드로 셈 | "셔플 1회"를 2회로 읽음 |
+| 5 | stream state를 **초기값**과 비교 (Codex는 런 종료 시점 값을 적었다) | 거짓 불일치 2건 |
+| 6 | 파이프라인에서 `tail`의 종료코드를 읽음 | 종료코드 전부 무의미 |
+
+**5번이 특히 위험했다** — Codex 주장이 틀렸다고 보고할 뻔했다. `map`·`reward`만 맞고 `combat`·`shuffle`만 틀린 **비대칭이 단서**였다(앞의 둘은 소비 0회라 초기=종료).
+
+규칙으로 삼는다: **불일치가 나오면 대상보다 검사 쪽을 먼저 의심한다.** 아직 습관이 되지 않았다.
+
+**9. 판별력 주장을 검산 없이 썼다 — 해결됨 (2-B)**
+
+내가 신설한 §13.6에 "출력 3 → 피해 6, 단계마다 내리면 값이 달라진다"고 적었는데 **거짓**이었다. `floor(6×9/8)=6`이고 단계별 `floor(floor(6×3/4)×3/2)=6`으로 **같다**. 탐색하니 raw가 **5·9·10**일 때만 갈려서 출력 2(raw 5 → 단일 5 / 단계별 4)로 교체했다. **탐색 범위는 `기본 3 + 출력 1~7`, 즉 raw 4~10이다** — 전 구간 전수가 아니므로 그 밖에서도 갈리는 값이 있을 수 있다.
+
+**교훈: 판별력 주장은 두 방식을 모두 계산해 비교한 뒤에 쓴다.**
+
+**10. 하위 항목만 만들고 상위 요구를 빠뜨림 — 반복 실수**
+
+`REQ-52a~d`만 있고 `REQ-52` 본체가 없었다. `reviews/0020` F-R9에서 **REQ-48에 똑같은 실수를 하고 고쳤는데 또 했다.** 번호 공백 검사가 두 번 다 잡았다. 기계 검사가 없었으면 둘 다 통과했을 것이다.
+
 ### 다음 할 일
 
-**1. M0 수직 슬라이스 — 선행조건이 풀렸으므로 이제 본 작업 (§7)**
+> 15:45 기준으로 전면 갱신했다. 이전 판의 1번(M0 수직 슬라이스)은 1단계·2-A·2-B가 끝나 **3단계만 남았고**, 나머지는 번호가 밀렸다. **다른 문서에서 참조할 때는 날짜와 제목을 함께 적는다**(예: `2026-12-30 다음 할 일 — UI 배선`) — `reviews/0016` F-2가 영구 번호 대신 이 방식을 택했다. **날짜+번호만으로는 식별되지 않는다**: 같은 12/30 안에서도 2번이 이전 판의 lease에서 이번 판의 UI 배선으로 바뀌었다 (`reviews/0028` 5.2).
 
-`docs/design/` 소유권 등록이 끝났다. 이전 판에 적은 착수 순서 셋을 그대로 따른다:
+**1. 3단계: 콘텐츠 선언 (Claude 소유) — 다음 세션의 본 작업**
 
-1. **Claude: 스키마 비종속 '기계 요구 / use-case 표'** → `docs/design/`
-2. **Codex: `docs/contracts.md` effect primitive 스키마 + core 타입·effect queue 계약 + 최소 replay harness** — 게이트 거침
-3. **Claude: 그 계약에 맞춘 선언형 콘텐츠 전체** (카드 18 / 적 4 / 유물 3 / 맵 6노드)
+`docs/contracts.md`의 확정된 네 스키마에 맞춰 `src/content/**`에 선언한다. **기계 스키마는 계약 문서, 콘텐츠 요구(수량·효과 성격·창작 제약)는 `docs/design/m0-engine-requirements.md`와 `CLAUDE.md` §7·§8을 함께 본다** — 계약만이 근거는 아니다. **엔진은 이미 이 수량을 받는다**(계약이 "엔진은 소형 시험 설정도 받으므로 출시 수량은 콘텐츠 테스트가 별도로 검사한다"고 명시).
 
-> `npm run replay:golden` 은 **실제 golden이 없어 공허하게 통과한다.** 이 하네스가 생기기 전까지 그 초록불은 아무것도 보증하지 않는다.
+| 항목 | 수량 (`CLAUDE.md` §7) |
+|---|---|
+| 고유 카드 | 18장 (시작 덱 10장) |
+| 적 | 4종 (일반 3, 보스 1) |
+| 유물 | 3종 (시작 1, 획득 후보 2) |
+| 맵 | 6노드, N3·N5 분기 |
 
-가장 버그가 숨기 좋은 곳은 §5.3의 **phase 경계 중첩 trigger 해결 순서**다. 이전 판에 적어둔 연쇄(누출 군체 사망 → 사망 트리거 → 잔류 회로 드로우 → 과열 코어 → 과열 임계 판정)를 **의도적으로 설계해** fixture로 강제 노출시킨다.
+**§8 하드 제약이 여기서 적용된다** — 카드·적·유물의 이름과 문구, 시각 표현은 **전부 독자 창작**이어야 하고 기존 상용작의 고유명사·문구·에셋을 복제하지 않는다. 한국어 표시 문구는 정의 ID로 연결한 별도 데이터로 둔다(계약 명시).
 
-**2. runtime writer lease wrapper·검사기 (Codex 소유, 별도 게이트)**
+계약이 닫아 둔 것과 **열어 둔 것을 구분**할 것 (`reviews/0028` 5.2):
 
-R-2.1은 지금 **honor-system이고 기계적 강제력이 0이다.** 실행 전 wrapper가 원자적 exclusive-create로 lease를 획득하고, `sessionId`·PID/host·생성·heartbeat·만료 시각을 담으며, 정상 종료 시 해제하고 stale 회수는 로그를 남긴다. 기존 락 파일에 `sessionId` 만 더하는 것은 TOCTOU를 못 막아 불충분하다 (`reviews/0005` F-7, `0013` F-1).
+- **닫힘:** 지속 카드 트리거, **임의 조건부 intent**(플레이어 상태를 읽어 행동을 고르는 것). 18장 설계에 이게 필요하면 **계약 변경 게이트가 먼저**다.
+- **열림:** **자기 HP 기반 보스 단계 전환은 지원한다**(`second` 필드). 보스는 **HP 50% 이하가 된 뒤 다음 intent 선택부터** 전환한다(REQ-25e·VAL-4). 초판에 "조건부 intent는 없다"고만 적은 것은 이 지원을 지워 설계 입력을 좁혔다.
 
-**3. `normalizePath` 상대 경로 처리 (Codex 소유, 별도 게이트)**
+**2. UI 배선 (Claude 소유)**
 
-위 `막힌 곳` 6번. 비정상 경로 거부 + 회귀 테스트.
+`src/ui/main.ts`가 `snapshot()`을 렌더하고 `dispatch(command)`로만 입력한다(`CLAUDE.md` §5.4). 현재 배포본은 **타이틀 화면뿐이고 2,202 bytes**다 — 엔진이 `index.html`에 연결돼 있지 않다.
 
-**4. 상표 KIPRIS 수동 조회 (§6.4-4) — 사람만 할 수 있음**
+계약의 Snapshot 스키마가 주는 것: `screen`(map/battle/reward/relic/rest/victory/defeat) · `index` · `hp` · `deck` · `relics` · `options` · `streams` · `battle`. 전투 중 입력 가능한 안정 단계는 `player_action`뿐이다.
 
-`폐로` / `廃爐` / `PYERO` 를 **9류·41류** 기준으로 http://www.kipris.or.kr 에서 직접 조회. JS 기반이라 자동 조회 불가. 1차 웹 검색 결과는 12/27 `메모 / 결정` 참고. 저장소 내용이 아직 적어 이름 변경 비용이 낮은 지금이 적기다.
+§6.3 요건이 함께 걸린다: 키보드 조작·보이는 focus·충분한 대비·`prefers-reduced-motion`·semantic button·터치 입력과 최소 터치 영역·세로 모바일 반응형·**오류 화면(세이브 보존 + 커밋 SHA와 재현 로그를 복사 가능하게)**·기본 CSP·콘텐츠 문자열 `innerHTML` 삽입 금지·라이선스와 제3자 attribution 표기.
 
-**5. GitHub 보안 — 절반 남음**
+**3. runtime writer lease wrapper·검사기 (Codex 소유, 별도 게이트) — 미해결**
 
-`secret scanning`·`push protection` 은 **이미 켜져 있다**(이번 세션 확인). 남은 것:
-- `gh api -X PUT repos/dongkeun99/pyero/vulnerability-alerts` (현재 GET → 404)
-- Dependabot security updates 활성화
+R-2.1은 여전히 **honor-system이고 기계적 강제력이 0이다.** 실행 전 wrapper가 원자적 exclusive-create로 lease를 획득하고 `sessionId`·PID/host·생성·heartbeat·만료를 담으며 정상 종료 시 해제, stale 회수는 로그를 남긴다. 기존 락에 `sessionId`만 더하는 것은 TOCTOU를 못 막는다 (`reviews/0005` F-7, `0013` F-1).
 
-**6. 세로 모바일 폭 실측 (§6.3) — 미검증**
+**4. `normalizePath` 상대 경로 처리 (Codex 소유, 별도 게이트) — 미해결 (실측 재확인 15:50)**
 
-Chrome이 Windows 최소 창 너비 783px 아래로 리사이즈를 거부해 390px를 실측하지 못했다. 레이아웃은 단일 컬럼 + `max-width: 44rem` + `flex-wrap` 이라 동작할 것으로 보이나 **추정이므로 통과 처리하지 않았다.** M0 완료 조건이다.
+```
+node scripts/check-ownership.mjs --actor claude --files docs/design/../contracts.md  → 종료 0  (결함)
+node scripts/check-ownership.mjs --actor claude --files docs/contracts.md            → 종료 1  (정상)
+```
 
-**7. 배포 워크플로의 남은 Node 20 deprecation**
+같은 파일인데 판정이 갈린다. Git이 열거하는 정상 경로에는 영향이 없고 직접 입력하는 사전 검사에 한정된다 (`reviews/0013` §5-4a). **할 일은 비정상 경로 거부와 회귀 테스트 추가**다.
 
-지금은 경고일 뿐이다. Codex 소유(`.github/**`). **경고 대상과 직접 참조는 집합이 다르므로 분리해서 본다** (`reviews/0016` 5번 — 이전 판은 이 둘을 섞어 `configure-pages` 를 빠뜨렸다).
+**5. 상표 KIPRIS 수동 조회 (§6.4-4) — 사람만 할 수 있음**
 
-run `52680670894` 로그 원문:
-`Node.js 20 but are being forced to run on Node.js 24: actions/configure-pages@v5, actions/deploy-pages@v4, actions/upload-artifact@v4`
+`폐로` / `廃爐` / `PYERO`를 **9류·41류** 기준으로 http://www.kipris.or.kr 에서 직접 조회. JS 기반이라 자동 조회가 안 된다. 1차 웹 검색 결과는 12/27 `메모 / 결정` 참고.
 
-| 액션 | 경고 대상 | `deploy-pages.yml` 직접 참조 | 우리가 직접 올릴 수 있나 |
-|---|---|---|---|
-| `actions/configure-pages@v5` | **예** | 예 (40행) | **예 — 이전 판이 빠뜨린 항목** |
-| `actions/deploy-pages@v4` | **예** | 예 (46행) | **예** |
-| `actions/upload-artifact@v4` | **예** | 아니오 | 아니오 — `upload-pages-artifact` 의 **내부 호출** |
-| `actions/upload-pages-artifact@v3` | 아니오 | 예 (41행) | 해당 없음 (경고 대상이 아님) |
+**6. GitHub 보안 — 절반 남음 (실측 재확인 15:50)**
 
-즉 **직접 버전을 올릴 수 있는 경고 대상은 `configure-pages` 와 `deploy-pages` 둘**이다. 상위 버전이 실제로 출시됐는지는 별개로 확인해야 한다.
+`secret_scanning` **enabled** · `push_protection` **enabled** 유지. 남은 것:
+- `gh api -X PUT repos/dongkeun99/pyero/vulnerability-alerts` (현재 GET → **404**)
+- Dependabot security updates (현재 **disabled**)
 
-**8. 오너 직접 3판 이상 플레이 판정 (§6.3) — M0 완료 조건**
+**7. 세로 모바일 폭 실측 (§6.3) — 미검증**
 
-자동 테스트는 정확성만 보증하고 **재미는 보증하지 않는다.** 플레이할 게임이 생긴 뒤의 일이다.
+Chrome이 Windows 최소 창 너비 783px 아래로 리사이즈를 거부해 390px를 실측하지 못했다. **UI 배선(2번)이 끝나야 실질적인 검증이 된다** — 지금 재볼 대상은 타이틀 화면뿐이다.
+
+**8. 배포 워크플로의 Node 20 deprecation (Codex 소유) — 미해결 (실측 재확인 15:50)**
+
+`deploy-pages.yml` 40·41·46행의 직접 참조는 `configure-pages@v5` · `upload-pages-artifact@v3` · `deploy-pages@v4` 그대로다.
+
+최신 배포 run 경고 원문: `Node.js 20 but are being forced to run on Node.js 24: actions/configure-pages@v5, actions/deploy-pages@v4, actions/upload-artifact@v4`
+
+**경고 대상과 직접 참조는 집합이 다르다** — 직접 올릴 수 있는 경고 대상은 **`configure-pages`와 `deploy-pages` 둘**이고, `upload-artifact@v4`는 `upload-pages-artifact`의 **내부 호출**, `upload-pages-artifact@v3`는 **경고 대상이 아니다**. 상위 버전 출시 여부는 별도 확인이 필요하다.
+
+**9. 오너 직접 3판 이상 플레이 판정 (§6.3) — M0 완료 조건**
+
+자동 테스트는 정확성만 보증하고 **재미는 보증하지 않는다.** 3단계와 UI 배선이 끝나야 가능하다.
 
 ### 메모 / 결정
 
@@ -202,6 +346,52 @@ R-2.1에 "다른 세션 확인"을 적었지만, 이 세션의 목록에는 자�
 **경로 수는 반드시 측정 시점과 함께 적는다**
 
 `--all` 은 인덱스와 미추적 파일을 합쳐 세므로 **리뷰 파일을 쓸 때마다 수가 는다.** 이번 라운드에서 45(0012 전) → 46(0012 후) → 47(0013 후) → 48(0014 후)로 움직였다. 시점 없는 숫자는 다음 세션을 혼란시킨다.
+
+**RNG stream은 시드 파생을 바꿔도 주기 분리가 되지 않는다**
+
+2-A 교차검토에서 측정한 것: mulberry32가 state를 고정 홀수로 전진시키므로 네 stream이 **같은 등차수열의 오프셋**이다. 최근접 쌍이 골든 시드에서 3.6억 draw, 시드 0~299999 스캔 최악이 **39.4만 draw**(시드 33417)였고 실제 소비는 수십 draw라 M0에서는 무해하다.
+
+2-B에서 시드 파생을 `seed ^ 상수`에서 `"seed:name"`의 FNV-1a 32로 바꿨지만(`rngVersion: mulberry32-fnv32-v2`) **이것은 시드 의존성을 없앨 뿐 주기 분리를 만들지 않는다.** 계약도 "시작점 해시는 주기 분리를 보장하지 않는다"고 그대로 적었다. **최소 간격은 시드마다 달라지므로 보장값이 아니다.**
+
+`src/core/` 8파일(types·combat·engine·effect-queue·hash·rng·map·save), 테스트 63, golden 12. **계약(`docs/contracts.md`)의 TBD 4개가 전부 확정됐다.** 3단계 콘텐츠 선언의 유일한 근거는 그 문서다.
+
+단 **UI에 연결돼 있지 않다.** 배포본은 여전히 타이틀 화면뿐이고 **CI·Pages 기준 초기 전송량은 13,563 bytes**(로컬 `dev` 빌드는 13,505)다 — `index.html`이 core를 참조하지 않으므로 빌드가 내보낸 core JS 9개는 방문자가 받지 않는다. `smoke`가 **초기 전송량과 dist 총량을 분리 보고**하므로 이 괴리는 로그에서 바로 보인다.
+
+**게이트가 세 라운드 연속 실질적으로 걸렀다**
+
+| 라운드 | 교차검토 판정 | 걸린 것 |
+|---|---|---|
+| 1단계 요구 | **반려** (필수 수정 총 6건) | 그중 1번이 REQ-15 ↔ §13 fixture 모순 — 계약대로 구현하면 golden이 실패하는 상태 |
+| 2-A 하네스 | 조건부 통과 (3건) | 셋 다 "초록불이 거짓말하게 되는" 계열 |
+| 2-B 계약 | 조건부 통과 (1건) | 폭발 취약 스냅샷 — **원인은 내 요구 문서** |
+
+**세 번 다 자기검토를 통과한 뒤에 걸렸다.** 1단계 모순은 내가 `0018`을 조건부 통과로 내보낸 뒤 Codex가 찾았다. 2-B의 하이브리드는 **Codex가 자기검토 `0024` §5.3에서 스스로 "가장 약한 해석"이라 지목하고 교차검토를 요청해** 드러났다 — 작성자가 먼저 신고한 경우다.
+
+> "작성자가 스스로는 못 잡았을 것"이라고 단정하지 않는다. 확인 가능한 것은 **자기검토 단계에서 걸러지지 않았다**는 사실까지다 (`reviews/0028` 5.3).
+
+**"통과는 증거가 아니다"를 판정 기준으로 쓴 결과**
+
+2-A·2-B 프롬프트에 **"기대값을 일부러 틀리게 바꿨을 때 실패해야 한다"** 를 합격 요건으로 박았다. 실제로:
+
+- 2-A: 변조 5종을 Claude가 직접 재현
+- 2-B: V-7 재귀 치환, §13.6 단계별 내림 치환을 Claude가 직접 수행
+- Codex도 변조 12/12를 수행하고 원복 해시를 대조
+
+**통과만 확인했다면 2-A의 `replay:golden` 하드코딩과 `smoke` 지표 오염은 전부 초록불 아래 숨었을 것이다.**
+
+**요구 문서의 모순은 구현에서 하이브리드 규칙으로 나타난다**
+
+2-B의 폭발 스냅샷이 그 사례다. **구현이 이상하면 요구를 먼저 의심한다.** 고칠 곳이 구현이 아니라 요구인 경우가 있다.
+
+**타입 가드와 런타임 테스트는 막는 대상이 다르다**
+
+`stateHash`의 `satisfies Record<keyof BattleState, unknown>`와 `hit()`의 매개변수 제거 둘 다, 결함을 **그 형태 그대로** 되살리려 하면 `tsc`가 막는다. 내가 제안한 런타임 가드보다 Codex의 선택이 나았다.
+
+**다만 보장 범위를 과장하지 않는다** (`reviews/0028` 5.4):
+
+- 타입검사와 테스트는 **둘 다 CI 단계**다. "테스트는 건너뛸 수 있고 타입검사는 못 건너뛴다"는 초판 서술은 **틀렸다** — 어느 쪽도 CI에서 생략되지 않는다.
+- `satisfies`는 **키 집합 누락만** 잡는다. 필드를 `hash.ts`에 추가했지만 **값을 잘못 투영하는 것**은 못 잡는다.
+- `hit()` 시그니처는 **인자 개수**를 막는다. 매개변수를 다시 추가하면서 되살리는 것은 막지 못한다. 그래서 회귀 테스트 2건이 함께 필요했다.
 
 ---
 

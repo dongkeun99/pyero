@@ -1,11 +1,12 @@
 {
   "actor": "claude",
-  "taskId": "m0-contracts-crossreview",
+  "taskId": "worklog-2a-2b",
   "paths": [
+    "docs/worklog.md",
     "locks/claude.lock.json",
-    "docs/design/m0-engine-requirements.md",
-    "reviews/0025-m0-contracts-claude.md"
+    "reviews/0027-worklog-claude.md",
+    "reviews/0029-worklog-claude.md"
   ],
-  "createdAt": "2026-12-30T06:10:00Z",
-  "expiresAt": "2026-12-31T06:10:00Z"
+  "createdAt": "2026-12-30T06:55:00Z",
+  "expiresAt": "2026-12-31T06:55:00Z"
 }
