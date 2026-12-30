@@ -1,10 +1,10 @@
 {
-    "actor":  "codex",
-    "expiresAt":  "2026-12-31T07:50:08.5722327Z",
-    "paths":  [
-                  "locks/codex.lock.json",
-                  "reviews/0034-m0-ui-codex.md"
-              ],
-    "taskId":  "m0-ui-crossreview",
-    "createdAt":  "2026-12-30T07:50:08.5722327Z"
+  "actor": "codex",
+  "taskId": "worklog-crossreview",
+  "paths": [
+    "locks/codex.lock.json",
+    "reviews/0037-worklog-codex.md"
+  ],
+  "createdAt": "2026-12-30T09:13:22.804Z",
+  "expiresAt": "2026-12-31T09:13:22.804Z"
 }
