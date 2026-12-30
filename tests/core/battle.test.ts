@@ -5,20 +5,20 @@ import { EffectQueue, maxEffects, maxPending } from "../../src/core/effect-queue
 import { canonical, stateHash } from "../../src/core/hash.ts";
 import { firstDifference, replay } from "../../src/core/replay.ts";
 import { next, seedStreams, shuffle } from "../../src/core/rng.ts";
-import { battle, start, victory } from "../_fixtures/battle.ts";
+import { attack as strike, instance, battle, start, victory } from "../_fixtures/battle.ts";
 
 test("REQ-26b: extra shuffles preserve the combat sequence", () => {
   const a = seedStreams(0);
   const b = seedStreams(0);
   for (let i = 0; i < 100; i++) {
-    shuffle([...start.deck], a);
+    shuffle(start.deck.map(c => c.id), a);
     assert.equal(next(a.combat), next(b.combat));
   }
   assert.equal(a.shuffle.draws, 900);
   assert.equal(b.shuffle.draws, 0);
   assert.deepEqual(a.map, b.map);
   assert.deepEqual(a.reward, b.reward);
-  const short = replay(battle, [{ ...start, deck: ["a", "b"] }, victory[2]!, victory[4]!]);
+  const short = replay(battle, [{ ...start, deck: ["a", "b"].map(instance) }, victory[2]!, victory[4]!]);
   const full = replay(battle, victory);
   assert.notEqual(short.streams.shuffle.draws, full.streams.shuffle.draws);
   assert.deepEqual(short.streams.combat, full.streams.combat);
@@ -28,7 +28,7 @@ test("BattleState keys must match the stateHash projection in hash.ts", () => {
   const engine = createEngine(battle);
   assert.ok(engine.dispatch(start));
   assert.deepEqual(Object.keys(engine.snapshot()!).sort(), [
-    "cardId", "enemies", "energy", "hp", "phase", "result", "streams", "turn", "zones",
+    "barrier", "deck", "enemies", "energy", "hp", "phase", "relics", "result", "statuses", "streams", "turn", "zones",
   ]);
 });
 
@@ -52,7 +52,7 @@ test("canonical keys, ordered arrays, gameplay fields only", () => {
 
 test("accepted commands only: busy, duplicate, invalid target, hand, energy and terminal guards", () => {
   const engine = createEngine(battle);
-  assert.equal(engine.dispatch({ ...start, deck: ["a", "a"] }), false);
+  assert.equal(engine.dispatch({ ...start, deck: ["a", "a"].map(instance) }), false);
   assert.equal(engine.dispatch({ ...start, seed: -1 }), false);
   assert.equal(engine.dispatch(start), true);
   const first = { type: "play_card", id: "p1", card: "c07", target: "unitA" } as const;
@@ -70,7 +70,7 @@ test("accepted commands only: busy, duplicate, invalid target, hand, energy and 
   assert.deepEqual(after.commands, victory.slice(0, 2));
   const state = engine.snapshot()!;
   assert.equal(state.energy, 1);
-  assert.equal(engine.dispatch({ ...first, card: "c08", id: "other" }), false);
+  assert.equal(engine.dispatch({ ...first, card: "c04", id: "other" }), false);
   assert.deepEqual(engine.snapshot(), state);
   assert.deepEqual(engine.record(), after);
   for (const command of victory.slice(2)) assert.ok(engine.dispatch(command));
@@ -85,7 +85,7 @@ test("three attacks win immediately, displayed intents execute, zones conserve I
   for (const command of victory) {
     assert.ok(engine.dispatch(command));
     const s = engine.snapshot()!;
-    assert.deepEqual(Object.values(s.zones).flat().sort(), start.deck);
+    assert.deepEqual(Object.values(s.zones).flat().sort(), start.deck.map(c => c.id));
     assert.equal(s.zones.resolving.length, 0);
     if (command.type !== "play_card") {
       assert.equal(s.energy, 3);
@@ -93,17 +93,17 @@ test("three attacks win immediately, displayed intents execute, zones conserve I
     }
   }
   const state = engine.snapshot()!;
-  assert.equal(state.hp, 7);
+  assert.equal(state.hp, 5);
   assert.equal(state.enemies[0]!.hp, 0);
   assert.equal(state.result, "victory");
   const { trace } = engine.record();
-  assert.deepEqual(trace.filter(r => r.event === "intent:set").map(r => r["damage"]), [3, 5, 5]);
-  assert.deepEqual(trace.filter(r => r["target"] === "player").map(r => r["damage"]), [3, 5]);
+  assert.deepEqual(trace.filter(r => r.event === "intent:set").map(r => r["intent"]), ["heavy", "heavy", "heavy"]);
+  assert.deepEqual(trace.filter(r => r["target"] === "player").map(r => r["damage"]), [5, 5]);
   assert.equal(trace.at(-1)?.event, "combat:end");
 });
 
 test("placement order, defeat interrupts enemy actions and next selection", () => {
-  const config = { ...battle, playerHp: 1, placement: ["z", "a"] };
+  const config = { ...battle, playerHp: 1, placement: ["z", "a"].map(id => ({ id, enemy: "unit" })) };
   const { trace, streams } = replay(config, [start, victory[2]!]);
   assert.deepEqual(trace.filter(r => r.event === "intent:set").map(r => r["actor"]), ["z", "a"]);
   assert.deepEqual(trace.filter(r => r.event === "damage:dealt").map(r => r["source"]), ["z"]);
@@ -113,15 +113,15 @@ test("placement order, defeat interrupts enemy actions and next selection", () =
 });
 
 test("zero cost, dead enemy cannot act or be selected again", () => {
-  const engine = createEngine({ ...battle, placement: ["z", "a"], card: { ...battle.card, cost: 0, damage: 20 } });
+  const engine = createEngine({ ...battle, placement: ["z", "a"].map(id => ({ id, enemy: "unit" })), cards: [{ ...battle.cards[0]!, cost: 0, effects: [strike(20)] }] });
   engine.dispatch(start);
   const attack = { type: "play_card", id: "kill", card: "c07", target: "z" } as const;
   assert.ok(engine.dispatch(attack));
   assert.equal(engine.snapshot()?.energy, 3);
-  assert.equal(engine.dispatch({ ...attack, id: "again", card: "c08" }), false);
+  assert.equal(engine.dispatch({ ...attack, id: "again", card: "c04" }), false);
   engine.dispatch(victory[2]!);
   assert.deepEqual(engine.record().trace.filter(r => r["target"] === "player").map(r => r["source"]), ["a"]);
-  assert.throws(() => createEngine({ ...battle, card: { ...battle.card, cost: -1 } }));
+  assert.throws(() => createEngine({ ...battle, cards: [{ ...battle.cards[0]!, cost: -1 }] }));
 });
 
 test("draw remaining cards before one refill, empty piles consume nothing", () => {
@@ -161,14 +161,14 @@ test("FIFO children, explicit step and pending limits across drains", () => {
 
 test("first trace difference, either record end, state checkpoints and versions", () => {
   const actual = replay(battle, victory);
-  assert.throws(() => replay(battle, [{ ...start, deck: ["x"] }, victory[1]!], actual),
+  assert.throws(() => replay(battle, [{ ...start, deck: ["x"].map(instance) }, victory[1]!], actual),
     /명령 거부 commands\[1\] turn=1 trace\[2\]/);
   const expected = structuredClone(actual);
-  expected.trace[53]!["damage"] = 7;
+  expected.trace[54]!["damage"] = 7;
   expected.trace.pop();
-  assert.match(firstDifference(expected, actual)!, /turn=2 trace\[53\]/);
-  expected.trace[53]!["damage"] = 6;
-  assert.match(firstDifference(expected, actual)!, /turn=3 trace\[96\] 기대 레코드 끝/);
+  assert.match(firstDifference(expected, actual)!, /turn=2 trace\[54\]/);
+  expected.trace[54]!["damage"] = 6;
+  assert.match(firstDifference(expected, actual)!, /turn=3 trace\[98\] 기대 레코드 끝/);
   assert.match(firstDifference(actual, expected)!, /실제 레코드 끝/);
   expected.trace = actual.trace;
   expected.finalHash = "changed";

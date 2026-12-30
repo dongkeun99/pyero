@@ -1,25 +1,65 @@
 {
-  "engineVersion": "m0-2a-v1",
-  "rngVersion": "mulberry32-v1",
-  "contentVersion": "fixture-attack-v1",
+  "engineVersion": "m0-2b-v1",
+  "rngVersion": "mulberry32-fnv32-v2",
+  "contentVersion": "fixture-attack-v2",
   "commands": [
     {
       "type": "run_start",
       "id": "start",
       "seed": 20261230,
       "deck": [
-        "c01",
-        "c02",
-        "c03",
-        "c04",
-        "c05",
-        "c06",
-        "c07",
-        "c08",
-        "c09",
-        "c10"
+        {
+          "id": "c01",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c02",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c03",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c04",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c05",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c06",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c07",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c08",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c09",
+          "card": "pulse",
+          "upgraded": false
+        },
+        {
+          "id": "c10",
+          "card": "pulse",
+          "upgraded": false
+        }
       ],
-      "cardId": "pulse"
+      "relics": []
     },
     {
       "type": "play_card",
@@ -44,138 +84,140 @@
     {
       "type": "play_card",
       "id": "p3",
-      "card": "c08",
+      "card": "c10",
       "target": "unitA"
     }
   ],
   "streams": {
     "map": {
-      "state": 621429734,
+      "state": 3532021335,
       "draws": 0
     },
     "combat": {
-      "state": 3424161692,
+      "state": 3691884894,
       "draws": 3
     },
     "reward": {
-      "state": 304915264,
+      "state": 2834103888,
       "draws": 0
     },
     "shuffle": {
-      "state": 2941513060,
+      "state": 3384997618,
       "draws": 18
     }
   },
   "turns": [
     {
       "turn": 1,
-      "hash": "23ae56448f6d1ee8"
+      "hash": "c71611561fcfd056"
     },
     {
       "turn": 2,
-      "hash": "d32dfe18f4910eff"
+      "hash": "41cbbc1971688ed8"
     },
     {
       "turn": 3,
-      "hash": "a449d529eef589f1"
+      "hash": "0fb828417a81ff9a"
     }
   ],
-  "finalHash": "a449d529eef589f1",
+  "finalHash": "0fb828417a81ff9a",
   "trace": [
     {"turn":1,"event":"command:accepted","type":"run_start","id":"start"},
     {"turn":1,"event":"phase:enter","phase":"combat_start"},
     {"turn":1,"event":"zone:shuffle","from":"deck","count":10,"rng":"shuffle","draws":9},
-    {"turn":1,"event":"intent:set","actor":"unitA","damage":3,"draws":1},
+    {"turn":1,"event":"intent:set","actor":"unitA","intent":"heavy","draws":1},
     {"turn":1,"event":"phase:exit","phase":"combat_start"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_start"},
     {"turn":1,"event":"energy:reset","energy":3},
-    {"turn":1,"event":"zone:move","card":"c07","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c08","from":"draw","to":"hand"},
+    {"turn":1,"event":"zone:move","card":"c04","from":"draw","to":"hand"},
+    {"turn":1,"event":"zone:move","card":"c10","from":"draw","to":"hand"},
     {"turn":1,"event":"zone:move","card":"c05","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c06","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
+    {"turn":1,"event":"zone:move","card":"c02","from":"draw","to":"hand"},
+    {"turn":1,"event":"zone:move","card":"c07","from":"draw","to":"hand"},
     {"turn":1,"event":"phase:exit","phase":"player_turn_start"},
     {"turn":1,"event":"phase:enter","phase":"player_action"},
     {"turn":1,"event":"command:accepted","type":"play_card","id":"p1"},
     {"turn":1,"event":"energy:pay","cost":2,"energy":1},
     {"turn":1,"event":"zone:move","card":"c07","from":"hand","to":"resolving"},
-    {"turn":1,"event":"damage:dealt","source":"c07","target":"unitA","damage":6,"before":17,"after":11},
+    {"turn":1,"event":"damage:dealt","source":"c07","target":"unitA","damage":6,"absorbed":0,"before":17,"after":11},
     {"turn":1,"event":"queue:drained","pending":0},
     {"turn":1,"event":"zone:move","card":"c07","from":"resolving","to":"discard"},
     {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"e1"},
-    {"turn":1,"event":"phase:exit","phase":"player_action"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c08","from":"hand","to":"discard"},
+    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
+    {"turn":1,"event":"zone:move","card":"c10","from":"hand","to":"discard"},
     {"turn":1,"event":"zone:move","card":"c05","from":"hand","to":"discard"},
-    {"turn":1,"event":"zone:move","card":"c06","from":"hand","to":"discard"},
-    {"turn":1,"event":"zone:move","card":"c09","from":"hand","to":"discard"},
+    {"turn":1,"event":"zone:move","card":"c02","from":"hand","to":"discard"},
+    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
+    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
     {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"},
     {"turn":1,"event":"phase:exit","phase":"enemy_turn_start"},
     {"turn":1,"event":"phase:enter","phase":"enemy_action"},
-    {"turn":1,"event":"damage:dealt","source":"unitA","target":"player","damage":3,"before":15,"after":12},
+    {"turn":1,"event":"damage:dealt","source":"unitA","target":"player","damage":5,"absorbed":0,"before":15,"after":10},
     {"turn":1,"event":"queue:drained","pending":0},
     {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":1,"event":"phase:exit","phase":"enemy_action"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_end"},
-    {"turn":1,"event":"intent:set","actor":"unitA","damage":5,"draws":2},
+    {"turn":1,"event":"intent:set","actor":"unitA","intent":"heavy","draws":2},
     {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":1,"event":"phase:exit","phase":"enemy_turn_end"},
     {"turn":2,"event":"phase:enter","phase":"player_turn_start"},
     {"turn":2,"event":"energy:reset","energy":3},
-    {"turn":2,"event":"zone:move","card":"c01","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c02","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c10","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c04","from":"draw","to":"hand"},
     {"turn":2,"event":"zone:move","card":"c03","from":"draw","to":"hand"},
+    {"turn":2,"event":"zone:move","card":"c01","from":"draw","to":"hand"},
+    {"turn":2,"event":"zone:move","card":"c08","from":"draw","to":"hand"},
+    {"turn":2,"event":"zone:move","card":"c06","from":"draw","to":"hand"},
+    {"turn":2,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
     {"turn":2,"event":"phase:exit","phase":"player_turn_start"},
     {"turn":2,"event":"phase:enter","phase":"player_action"},
     {"turn":2,"event":"command:accepted","type":"play_card","id":"p2"},
     {"turn":2,"event":"energy:pay","cost":2,"energy":1},
     {"turn":2,"event":"zone:move","card":"c01","from":"hand","to":"resolving"},
-    {"turn":2,"event":"damage:dealt","source":"c01","target":"unitA","damage":6,"before":11,"after":5},
+    {"turn":2,"event":"damage:dealt","source":"c01","target":"unitA","damage":6,"absorbed":0,"before":11,"after":5},
     {"turn":2,"event":"queue:drained","pending":0},
     {"turn":2,"event":"zone:move","card":"c01","from":"resolving","to":"discard"},
     {"turn":2,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":2,"event":"command:accepted","type":"end_turn","id":"e2"},
-    {"turn":2,"event":"phase:exit","phase":"player_action"},
     {"turn":2,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":2,"event":"zone:move","card":"c02","from":"hand","to":"discard"},
-    {"turn":2,"event":"zone:move","card":"c10","from":"hand","to":"discard"},
-    {"turn":2,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
     {"turn":2,"event":"zone:move","card":"c03","from":"hand","to":"discard"},
+    {"turn":2,"event":"zone:move","card":"c08","from":"hand","to":"discard"},
+    {"turn":2,"event":"zone:move","card":"c06","from":"hand","to":"discard"},
+    {"turn":2,"event":"zone:move","card":"c09","from":"hand","to":"discard"},
+    {"turn":2,"event":"queue:drained","pending":0,"stage":3},
+    {"turn":2,"event":"queue:drained","pending":0,"stage":4},
     {"turn":2,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":2,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":2,"event":"phase:enter","phase":"enemy_turn_start"},
     {"turn":2,"event":"phase:exit","phase":"enemy_turn_start"},
     {"turn":2,"event":"phase:enter","phase":"enemy_action"},
-    {"turn":2,"event":"damage:dealt","source":"unitA","target":"player","damage":5,"before":12,"after":7},
+    {"turn":2,"event":"damage:dealt","source":"unitA","target":"player","damage":5,"absorbed":0,"before":10,"after":5},
     {"turn":2,"event":"queue:drained","pending":0},
     {"turn":2,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":2,"event":"phase:exit","phase":"enemy_action"},
     {"turn":2,"event":"phase:enter","phase":"enemy_turn_end"},
-    {"turn":2,"event":"intent:set","actor":"unitA","damage":5,"draws":3},
+    {"turn":2,"event":"intent:set","actor":"unitA","intent":"heavy","draws":3},
     {"turn":2,"event":"combat:check_end","alive":1,"result":"continue"},
     {"turn":2,"event":"phase:exit","phase":"enemy_turn_end"},
     {"turn":3,"event":"phase:enter","phase":"player_turn_start"},
     {"turn":3,"event":"energy:reset","energy":3},
     {"turn":3,"event":"zone:shuffle","from":"discard","count":10,"rng":"shuffle","draws":18},
-    {"turn":3,"event":"zone:move","card":"c08","from":"draw","to":"hand"},
-    {"turn":3,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
+    {"turn":3,"event":"zone:move","card":"c03","from":"draw","to":"hand"},
     {"turn":3,"event":"zone:move","card":"c04","from":"draw","to":"hand"},
-    {"turn":3,"event":"zone:move","card":"c05","from":"draw","to":"hand"},
     {"turn":3,"event":"zone:move","card":"c10","from":"draw","to":"hand"},
+    {"turn":3,"event":"zone:move","card":"c01","from":"draw","to":"hand"},
+    {"turn":3,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
     {"turn":3,"event":"phase:exit","phase":"player_turn_start"},
     {"turn":3,"event":"phase:enter","phase":"player_action"},
     {"turn":3,"event":"command:accepted","type":"play_card","id":"p3"},
     {"turn":3,"event":"energy:pay","cost":2,"energy":1},
-    {"turn":3,"event":"zone:move","card":"c08","from":"hand","to":"resolving"},
-    {"turn":3,"event":"damage:dealt","source":"c08","target":"unitA","damage":6,"before":5,"after":0},
-    {"turn":3,"event":"death:confirmed","actor":"unitA"},
+    {"turn":3,"event":"zone:move","card":"c10","from":"hand","to":"resolving"},
+    {"turn":3,"event":"damage:dealt","source":"c10","target":"unitA","damage":6,"absorbed":0,"before":5,"after":0},
+    {"turn":3,"event":"death:confirmed","actor":"unitA","cause":"c10"},
     {"turn":3,"event":"queue:drained","pending":0},
-    {"turn":3,"event":"zone:move","card":"c08","from":"resolving","to":"discard"},
+    {"turn":3,"event":"zone:move","card":"c10","from":"resolving","to":"discard"},
     {"turn":3,"event":"combat:check_end","alive":0,"result":"victory"},
     {"turn":3,"event":"phase:exit","phase":"player_action"},
     {"turn":3,"event":"combat:end","result":"victory"}

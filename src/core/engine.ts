@@ -1,82 +1,91 @@
-import { EffectQueue } from "./effect-queue.ts";
 import { stateHash } from "./hash.ts";
-import { next, rngVersion, seedStreams, shuffle, type Streams } from "./rng.ts";
+import { rngVersion, seedStreams, type Streams } from "./rng.ts";
+import { resolve } from "./combat.ts";
+import type { Battle, BattleState, Command, Effect, Pattern, Row, Start } from "./types.ts";
+export type { Battle, BattleState, Command } from "./types.ts";
 
-// Single attack definition and one enemy type for the harness.
-export type Battle = {
-  contentVersion: string;
-  card: { id: string; cost: number; damage: number };
-  playerHp: number;
-  enemy: { hp: number; attacks: number[] };
-  placement: string[];
-};
-
-type Start = { type: "run_start"; id: string; seed: number; deck: string[]; cardId: string };
-export type Command = Start | { type: "end_turn"; id: string }
-  | { type: "play_card"; id: string; card: string; target: string };
-
-type Phase = "combat_start" | "player_turn_start" | "player_action" | "player_turn_end"
-  | "enemy_turn_start" | "enemy_action" | "enemy_turn_end" | "combat_end";
-type Zone = "draw" | "hand" | "discard" | "resolving" | "exhaust";
-type Enemy = { id: string; hp: number; intent: number };
-export type BattleState = {
-  turn: number;
-  phase: Phase;
-  result: "continue" | "victory" | "defeat";
-  hp: number;
-  energy: number;
-  enemies: Enemy[];
-  cardId: string;
-  zones: Record<Zone, string[]>;
-  streams: Streams;
-};
-
-type Row = { turn: number; event: string; [field: string]: string | number };
-const validId = (id: string) => typeof id === "string" && id.trim().length > 0;
+export const engineVersion = "m0-2b-v1";
+export const validId = (id: string) => typeof id === "string" && id.trim().length > 0;
 const validIds = (ids: string[]) => Array.isArray(ids) && Array.from(ids).every(validId)
   && new Set(ids).size === ids.length;
+const natural = (n: number) => Number.isSafeInteger(n) && n >= 0;
+const positive = (n: number) => natural(n) && n > 0;
 
-function initial(start: Start, battle: Battle): BattleState {
+export function validateBattle(b: Battle) {
+  function effects(list: Effect[], owner: "card" | "enemy" | "relic", chosen = false) {
+    return list.length && list.every(e => {
+      if (!natural(e.amount)) return false;
+      if (e.kind === "draw") return owner !== "enemy";
+      if (!["self", "player", "chosen", "all"].includes(e.target)
+        || (e.target === "chosen" && !chosen) || (owner === "enemy" && e.target === "all")) return false;
+      if (e.kind !== "status") return e.kind === "attack" || e.kind === "barrier";
+      if (e.status === "overheat") return e.target === "player" || (owner !== "enemy" && e.target === "self");
+      return ["leak", "power", "weak", "vulnerable"].includes(e.status);
+    });
+  }
+  function pattern(p: Pattern) {
+    return ["cycle", "weighted"].includes(p.mode) && p.actions.length
+      && validIds(p.actions.map(a => a.id))
+      && p.actions.every(a => positive(a.weight ?? 1) && effects(a.effects, "enemy"))
+      && positive(p.actions.reduce((n, a) => n + (a.weight ?? 1), 0));
+  }
+  const { placement, rules, cards, enemies, relics } = b;
+  if (!validId(b.contentVersion) || !positive(b.playerHp) || !natural(rules.energy)
+    || !natural(rules.draw) || !positive(rules.threshold) || !positive(rules.cap)
+    || !placement.length || placement.length > 3 || !validIds(placement.map(p => p.id))
+    || !placement.every(p => !["player", "self", "all"].includes(p.id) && enemies.some(e => e.id === p.enemy))
+    || !validIds(cards.map(c => c.id)) || !validIds(enemies.map(e => e.id)) || !validIds(relics.map(r => r.id))
+    || !cards.every(c => natural(c.cost) && ["self", "chosen", "all"].includes(c.target)
+      && effects(c.effects, "card", c.target === "chosen") && effects(c.upgraded, "card", c.target === "chosen"))
+    || !enemies.every(e => positive(e.hp) && pattern(e.pattern) && (!e.death || e.death === "leak_burst")
+      && (!e.second || (positive(e.second.percent) && e.second.percent <= 100 && pattern(e.second.pattern))))
+    || !relics.every(r => r.triggers.every(t => ["death", "player_turn_end"].includes(t.on)
+      && effects(t.effects, "relic")))) throw new RangeError("Invalid battle parameters");
+}
+
+export function initial(start: Start, battle: Battle, streams: Streams = seedStreams(start.seed)): BattleState {
   return {
     turn: 1, phase: "combat_start", result: "continue", hp: battle.playerHp, energy: 0,
-    enemies: battle.placement.map(id => ({ id, hp: battle.enemy.hp, intent: 0 })),
-    cardId: start.cardId,
-    zones: { draw: [...start.deck], hand: [], discard: [], exhaust: [], resolving: [] },
-    streams: seedStreams(start.seed),
+    barrier: 0, statuses: {}, deck: start.deck, relics: start.relics,
+    enemies: battle.placement.map(p => {
+      const def = battle.enemies.find(e => e.id === p.enemy)!;
+      return { id: p.id, enemy: p.enemy, hp: def.hp, barrier: 0, statuses: {},
+        intent: def.pattern.actions[0]!, cursor: 0, second: false };
+    }),
+    zones: { draw: start.deck.map(c => c.id), hand: [], discard: [], exhaust: [], resolving: [] },
+    streams,
   };
 }
 
-function validate(input: Command, battle: Battle, state?: BattleState): Command | undefined {
+export function validate(input: Command, battle: Battle, state?: BattleState): Command | undefined {
   const { type, id } = input;
   if (!validId(id)) return;
   if (type === "run_start") {
-    const { seed, deck, cardId } = input;
-    if (state || !Number.isInteger(seed) || seed !== (seed >>> 0)
-      || cardId !== battle.card.id || !Array.isArray(deck)) return;
-    const instances = [...deck];
-    if (!validIds(instances)) return;
-    return { type, id, seed, deck: instances, cardId };
+    const { seed, deck, relics } = input;
+    if (state || seed !== (seed >>> 0) || !Array.isArray(deck) || !Array.isArray(relics)) return;
+    const instances = Array.from(deck, c => ({ id: c?.id, card: c?.card, upgraded: c?.upgraded }));
+    const owned = [...relics];
+    if (!validIds(instances.map(c => c.id)) || !instances.every(c => typeof c.upgraded === "boolean"
+      && battle.cards.some(d => d.id === c.card)) || !validIds(owned)
+      || !owned.every(r => battle.relics.some(d => d.id === r))) return;
+    return { type, id, seed, deck: instances, relics: owned };
   }
   if (state?.phase !== "player_action") return;
   if (type === "end_turn") return { type, id };
   if (type === "play_card") {
     const { card, target } = input;
-    if (state.energy >= battle.card.cost && state.zones.hand.includes(card)
-      && state.enemies.some(e => e.id === target && e.hp > 0)) return { type, id, card, target };
+    const instance = state.deck.find(c => c.id === card);
+    const def = battle.cards.find(c => c.id === instance?.card);
+    if (def && state.energy >= def.cost && state.zones.hand.includes(card)
+      && (def.target === "chosen" ? state.enemies.some(e => e.id === target && e.hp > 0)
+        : target === def.target)) return { type, id, card, target };
   }
   return;
 }
 
 export function createEngine(config: Battle) {
   const battle = structuredClone(config);
-  const { card, enemy, placement, playerHp, contentVersion } = battle;
-  if (!validId(contentVersion) || !validId(card.id) || !validIds(placement)
-    || !placement.length || placement.includes("player") || !enemy.attacks.length
-    || ![card.cost, card.damage, ...enemy.attacks].every(n => Number.isSafeInteger(n) && n >= 0)
-    || ![playerHp, enemy.hp].every(n => Number.isSafeInteger(n) && n > 0)) {
-    throw new RangeError("Invalid battle parameters");
-  }
-
+  validateBattle(battle);
   const commands: Command[] = [];
   const trace: Row[] = [];
   const turns: { turn: number; hash: string }[] = [];
@@ -89,13 +98,12 @@ export function createEngine(config: Battle) {
     try {
       const command = validate(input, battle, current);
       if (!command || commands.some(c => c.id === command.id)) return false;
-      // Commit state, trace and input together only after all effects complete.
       const state = command.type === "run_start" ? initial(command, battle) : structuredClone(current!);
       const rows: Row[] = [];
       const completed = resolve(state, battle, command, rows);
       current = state;
       commands.push(command);
-      trace.push(...rows);
+      for (const row of rows) trace.push(row);
       if (completed) turns.push(completed);
       return true;
     } finally {
@@ -109,132 +117,10 @@ export function createEngine(config: Battle) {
     const checkpoints = current.result === "continue"
       ? [...turns, { turn: current.turn, hash: finalHash }] : turns;
     return structuredClone({
-      engineVersion: "m0-2a-v1", rngVersion, contentVersion, commands,
+      engineVersion, rngVersion, contentVersion: battle.contentVersion, commands,
       streams: current.streams, trace, turns: checkpoints, finalHash,
     });
   }
 
   return { dispatch, record, snapshot: () => structuredClone(current) };
-}
-
-function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[]) {
-  const queue = new EffectQueue();
-  const { zones, streams } = s;
-  function log(event: string, fields: Record<string, string | number> = {}) {
-    rows.push({ turn: s.turn, event, ...fields });
-  }
-  function enter(phase: Phase) {
-    s.phase = phase;
-    log("phase:enter", { phase });
-  }
-  function exit() {
-    log("phase:exit", { phase: s.phase });
-  }
-  function move(card: string, from: Zone, to: Zone) {
-    const index = zones[from].indexOf(card);
-    if (index < 0) throw new Error("Missing card: " + card);
-    zones[from].splice(index, 1);
-    zones[to].push(card);
-    log("zone:move", { card, from, to });
-  }
-  function mix(from: "deck" | "discard") {
-    if (from === "discard") {
-      zones.draw = zones.discard;
-      zones.discard = [];
-    }
-    shuffle(zones.draw, streams);
-    log("zone:shuffle", { from, count: zones.draw.length, rng: "shuffle", draws: streams.shuffle.draws });
-  }
-  function startTurn() {
-    enter("player_turn_start");
-    s.energy = 3;
-    log("energy:reset", { energy: s.energy });
-    // No discard producers during this draw. A refill empties discard.
-    for (let i = 0; i < 5; i++) {
-      if (!zones.draw.length && zones.discard.length) mix("discard");
-      if (!zones.draw.length) break;
-      move(zones.draw[0]!, "draw", "hand");
-    }
-    exit();
-    enter("player_action");
-  }
-  function chooseIntents() {
-    const { attacks } = battle.enemy;
-    for (const e of s.enemies) {
-      if (!e.hp) continue;
-      const index = Math.floor(next(streams.combat) * attacks.length);
-      e.intent = attacks[index]!;
-      log("intent:set", { actor: e.id, damage: e.intent, draws: streams.combat.draws });
-    }
-  }
-  function attack(source: string, target: Enemy | BattleState, damage: number) {
-    queue.enqueue(() => {
-      const id = "id" in target ? target.id : "player";
-      const before = target.hp;
-      target.hp = Math.max(0, before - damage);
-      log("damage:dealt", { source, target: id, damage, before, after: target.hp });
-      if (!target.hp) {
-        log("death:confirmed", { actor: id });
-        if (target === s) {
-          log("queue:discarded", { pending: queue.pending });
-          queue.discard();
-        }
-      }
-    });
-    queue.drain();
-    if (s.hp) log("queue:drained", { pending: queue.pending });
-  }
-  function checkEnd() {
-    const alive = s.enemies.filter(e => e.hp > 0).length;
-    if (!s.hp) s.result = "defeat";
-    else if (!alive) s.result = "victory";
-    if (s.hp) log("combat:check_end", { alive, result: s.result });
-    if (s.result === "continue") return false;
-    if (s.hp) exit();
-    s.phase = "combat_end";
-    log("combat:end", { result: s.result });
-    return true;
-  }
-  const checkpoint = () => ({ turn: s.turn, hash: stateHash(s) });
-
-  log("command:accepted", { type: cmd.type, id: cmd.id });
-  if (cmd.type === "run_start") {
-    enter("combat_start");
-    mix("deck");
-    chooseIntents();
-    exit();
-    startTurn();
-    return;
-  }
-  if (cmd.type === "play_card") {
-    s.energy -= battle.card.cost;
-    log("energy:pay", { cost: battle.card.cost, energy: s.energy });
-    move(cmd.card, "hand", "resolving");
-    attack(cmd.card, s.enemies.find(e => e.id === cmd.target)!, battle.card.damage);
-    move(cmd.card, "resolving", "discard");
-    return checkEnd() ? checkpoint() : undefined;
-  }
-
-  exit();
-  enter("player_turn_end");
-  for (const card of [...zones.hand]) move(card, "hand", "discard");
-  if (checkEnd()) return checkpoint();
-  exit();
-  enter("enemy_turn_start");
-  exit();
-  enter("enemy_action");
-  for (const e of s.enemies) {
-    if (!e.hp) continue;
-    attack(e.id, s, e.intent);
-    if (checkEnd()) return checkpoint();
-  }
-  exit();
-  enter("enemy_turn_end");
-  chooseIntents();
-  if (checkEnd()) return checkpoint();
-  exit();
-  const completed = checkpoint();
-  s.turn++;
-  startTurn();
-  return completed;
 }

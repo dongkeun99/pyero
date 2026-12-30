@@ -1,17 +1,15 @@
 {
     "actor":  "codex",
-    "taskId":  "m0-harness-rereview",
+    "taskId":  "m0-contracts-rereview",
     "paths":  [
                   "locks/codex.lock.json",
-                  "package.json",
-                  "scripts/smoke.mjs",
-                  "src/core/hash.ts",
-                  "tests/core/battle.test.ts",
-                  "tests/core/smoke.test.ts",
-                  "reviews/0023-m0-harness-codex.md",
-                  "src/core/engine.ts",
-                  "tests/core/replay-probe"
+                  "docs/contracts.md",
+                  "src/core",
+                  "tests/core",
+                  "tests/replay",
+                  "tests/_fixtures",
+                  "reviews/0026-m0-contracts-codex.md"
               ],
-    "createdAt":  "2026-12-30T05:56:34.7791755Z",
-    "expiresAt":  "2026-12-31T05:56:34.7791755Z"
+    "createdAt":  "2026-12-30T06:39:44.7396320Z",
+    "expiresAt":  "2026-12-31T06:39:44.7396320Z"
 }

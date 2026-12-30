@@ -1,4 +1,4 @@
-import type { BattleState } from "./engine.ts";
+import type { BattleState, Foe, Actor } from "./types.ts";
 
 // JSON data only. Array order matters, dictionary insertion order does not.
 export function canonical(value: unknown): string {
@@ -13,17 +13,35 @@ export function canonical(value: unknown): string {
     JSON.stringify(key) + ":" + canonical(fields[key])).join(",") + "}";
 }
 
+function statuses(actor: Actor) {
+  const result: Actor["statuses"] = {};
+  for (const key of ["leak", "power", "overheat", "weak", "vulnerable"] as const) {
+    const count = actor.statuses[key];
+    if (count) result[key] = count;
+  }
+  return result;
+}
+
 // FNV-1a 64 over UTF-8. Regression fingerprint only.
 export function stateHash(state: BattleState): string {
-  const { turn, phase, result, hp, energy, enemies, zones, streams, cardId } = state;
+  const { turn, phase, result, hp, energy, enemies, zones, streams } = state;
   const { draw, hand, discard, resolving, exhaust } = zones;
   const { map, combat, reward, shuffle } = streams;
   const data = canonical({
-    turn, phase, result, hp, energy, cardId,
-    enemies: enemies.map(({ id, hp, intent }) => ({ id, hp, intent })),
+    turn, phase, result, hp, energy,
+    barrier: state.barrier, statuses: statuses(state), relics: state.relics,
+    deck: state.deck.map(({ id, card, upgraded }) => ({ id, card, upgraded })),
+    enemies: enemies.map(e => ({
+      id: e.id, hp: e.hp, intent: e.intent, enemy: e.enemy, cursor: e.cursor, second: e.second,
+      barrier: e.barrier, statuses: statuses(e),
+    } satisfies Record<keyof Foe, unknown>)),
     zones: { draw, hand, discard, resolving, exhaust },
     streams: [map, combat, reward, shuffle].map(({ state, draws }) => ({ state, draws })),
   } satisfies Record<keyof BattleState, unknown>);
+  return fingerprint(data);
+}
+
+export function fingerprint(data: string) {
   let hash = 0xcbf29ce484222325n;
   for (const byte of new TextEncoder().encode(data)) {
     hash = BigInt.asUintN(64, (hash ^ BigInt(byte)) * 0x100000001b3n);

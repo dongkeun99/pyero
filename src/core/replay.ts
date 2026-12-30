@@ -1,3 +1,4 @@
+import { createRun, type Campaign } from "./map.ts";
 import { createEngine, type Battle, type Command } from "./engine.ts";
 import { canonical } from "./hash.ts";
 
@@ -33,7 +34,23 @@ function traceDifference(expected: Replay["trace"], actual: Replay["trace"]): st
   return;
 }
 
-export function firstDifference(expected: Replay, actual: Replay): string | undefined {
+type RunRecord = ReturnType<ReturnType<typeof createRun>["record"]>;
+
+export function replayRun(config: Campaign, expected: RunRecord) {
+  const run = createRun(config);
+  for (const [i, command] of expected.commands.entries()) {
+    if (!run.dispatch(command)) {
+      const trace = i ? run.record().trace : [];
+      throw new Error("명령 거부 commands[" + i + "] " + (traceDifference(expected.trace, trace)
+        ?? ("turn=" + (run.snapshot()?.battle?.turn ?? 0) + " trace[" + trace.length + "]")));
+    }
+  }
+  const difference = firstDifference(expected, run.record());
+  if (difference) throw new Error(difference);
+  return run;
+}
+
+export function firstDifference(expected: Replay | RunRecord, actual: Replay | RunRecord): string | undefined {
   const difference = traceDifference(expected.trace, actual.trace);
   if (difference) return difference;
   const comparisons: string[] = [];

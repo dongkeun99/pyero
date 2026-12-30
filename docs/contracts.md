@@ -27,9 +27,137 @@ Claude 소유 `index.html`은 다음 세 토큰을 각각 한 번 이상 포함�
 - 사용자 표시 문자열은 데이터로 취급하며 `innerHTML`로 삽입하지 않는다.
 - 식별자는 표시 문구와 분리된 안정적인 영문 ID를 사용한다. 파일명과 import 경로는 대소문자를 정확히 일치시킨다.
 
-## 엔진 계약 자리표시자
+## M0 선언 단위와 수치
 
-- 상태이상 적용·중첩·상한·감소 시점 표: **TBD (M0에서 확정)**
-- effect primitive 스키마: **TBD (M0에서 확정)**
-- 카드·적·유물 선언 스키마: **TBD (M0에서 확정)**
-- UI snapshot 및 command 스키마: **TBD (M0에서 확정)**
+`src/core/types.ts`의 Card, Enemy, Relic, Encounter와 `src/core/map.ts`의 Campaign을 type-only import한다. 일반 JSON 값과 배열 리터럴을 사용한다. 각 정의 배열 내 id와 한 조우 내 슬롯 id는 각각 유일하다. 슬롯에는 player, self, all을 쓰지 않는다. 정의 ID와 인스턴스 ID를 구별한다. 한국어 이름·설명은 정의 ID로 연결한 별도 표시 데이터다. 문구나 연출 값을 효과 안에 넣지 않는다. 플레이에 영향을 주는 선언 변경은 contentVersion을 올린다.
+
+정수는 JS 안전 정수 범위다. HP 최대치·가중치·임계·상한은 양수, 효과량·비용·드로우 수·에너지는 0 이상이다. 백분율은 정수 0~100, 보스 전환은 1~100이다. 중간 계산도 안전 범위 안에 둔다. 방벽·과열에는 게임상의 상한이 없다. 예시의 수치는 조정 가능하다. 엔진은 소형 시험 설정도 받으므로 출시 수량은 콘텐츠 테스트가 별도로 검사한다.
+
+### 상태와 방벽
+
+부여는 생존자에게 즉시 합산한다. cap 초과분은 버린다. 0은 삭제하고 해시에서도 부재와 같다. 감소 시점의 전체 중첩에 같은 phase의 신규분도 포함한다. 이미 지난 감소 단계를 다시 실행하지 않는다.
+
+| 키 | 대상 | 중첩 의미 · 상한 | 발동 및 감소 |
+|---|---|---|---|
+| leak 누출 | 양쪽 | 남은 턴이자 피해량 · cap(99) | 플레이어 종료 ②에 전원 한 번, 현재 수치 피해 직후 생존자만 −1. 사망하면 수치 보존 |
+| overheat 과열 | 플레이어 | 누적 · 무제한 | 플레이어 종료 ⑤ 한 번, threshold(6) 이상이면 전량 피해 후 생존 시 제거. 자연 감소 없음 |
+| power 출력 | 양쪽 | 효과 누적 · cap | 일반 공격에 중첩당 +1, 전투 내 영구 |
+| weak 약화 | 양쪽 | 지속 턴 · cap | 공격자 양수면 ×3/4 한 번, 소유자 종료 −1 |
+| vulnerable 취약 | 양쪽 | 지속 턴 · cap | 대상 양수면 ×3/2 한 번, 소유자 종료 −1 |
+
+barrier는 별도 필드다. 획득량을 더하고 소유자 턴 시작에만 잔량을 지운다. 일반 공격은 기본값에 출력을 더하고 약화와 취약을 곱한 후 **한 번만** 내린다. 방벽에서 가능한 만큼 빼고 잔여분으로 HP를 0까지 차감한다. trace의 damage는 흡수 전 정수, absorbed는 흡수량이다. 누출·과열은 세 보정과 방벽을 모두 무시한다.
+
+사망 폭발은 죽은 발생원의 남은 누출을 기본값으로 쓰는 일반 공격이다. REQ-53에 따라 폭발을 포함한 모든 공격은 **각 피해 해결 시점**에 발생원의 출력·약화와 대상의 취약·방벽 잔량을 읽는다. 등록 시 값을 고정하지 않는다. ②에서 만료된 취약은 ③의 폭발에 적용되지 않으며, 앞선 유물 효과가 새로 부여한 취약은 다음 폭발부터 적용된다.
+
+### Effect와 대상
+
+```ts
+type Target = "self" | "chosen" | "all" | "player"
+type Effect =
+  | { kind: "attack" | "barrier", target: Target, amount: number }
+  | { kind: "status", target: Target, status: Status, amount: number }
+  | { kind: "draw", amount: number }
+```
+
+- attack은 일반 공격, barrier는 방벽 획득, status는 양의 방향 합산, draw는 플레이어가 amount장 뽑기다. 복합 행동은 effects 배열로 표현한다. 임의 콜백·지연·재추첨·카드 복제·탐색·비용 변경은 없다.
+- self는 발생원(카드·유물은 플레이어), player는 플레이어다. chosen은 target이 chosen인 카드에 한해 입력으로 지정한 생존 적이다. all은 해결 시 생존 적 전원에게 배치순 적용한다. 적 행동에는 self와 player만 쓰며 draw는 금지한다. 과열은 플레이어에게만 부여한다.
+- 카드 target은 입력 방식이다. self와 all은 명령 target에 같은 문자열을 넣고 chosen이면 슬롯 ID를 넣는다. 복합 카드의 개별 효과에는 별도로 대상을 지정한다. draw에는 대상이 없다.
+
+### 선언 예시
+
+```ts
+const card: Card = {
+  id: "pulse", cost: 2, target: "chosen",
+  effects: [{ kind: "attack", target: "chosen", amount: 6 }],
+  upgraded: [{ kind: "attack", target: "chosen", amount: 9 }]
+}
+const guard: Card = {
+  id: "guard", cost: 0, target: "self", exhaust: true,
+  effects: [{ kind: "barrier", target: "self", amount: 5 }],
+  upgraded: [{ kind: "barrier", target: "self", amount: 8 }, { kind: "draw", amount: 1 }]
+}
+const colony: Enemy = {
+  id: "colony", hp: 12, death: "leak_burst",
+  pattern: { mode: "cycle", actions: [
+    { id: "strike", effects: [{ kind: "attack", target: "player", amount: 3 }] },
+    { id: "brace", effects: [{ kind: "barrier", target: "self", amount: 2 }] }
+  ] },
+  second: { percent: 50, pattern: { mode: "weighted", actions: [
+    { id: "hot", weight: 2, effects: [{ kind: "status", target: "player", status: "overheat", amount: 1 }] },
+    { id: "blow", weight: 1, effects: [{ kind: "attack", target: "player", amount: 5 }] }
+  ] } }
+}
+const circuit: Relic = { id: "circuit", triggers: [
+  { on: "death", effects: [{ kind: "draw", amount: 1 }] }
+] }
+const core: Relic = { id: "core", triggers: [
+  { on: "player_turn_end", effects: [{ kind: "status", target: "self", status: "overheat", amount: 1 }] }
+] }
+const shield: Relic = { id: "shield", triggers: [
+  { on: "death", effects: [{ kind: "barrier", target: "self", amount: 2 }] }
+] }
+const placement: Encounter = [{ id: "z", enemy: "colony" }, { id: "a", enemy: "colony" }]
+// 축소 예시. 실제 M0는 카드 18종, 적 4종, 유물 3종, 일반 보상 후보 3장이다.
+const example: Campaign = {
+  contentVersion: "example-v1", rules: { energy: 3, draw: 5, cap: 99, threshold: 6 },
+  cards: [card, guard], enemies: [colony], relics: [circuit, core, shield],
+  maxHp: 30, startingDeck: ["pulse","pulse","pulse","pulse","pulse","guard","guard","guard","guard","guard"],
+  startingRelic: "circuit", relicPool: ["core","shield"],
+  rewardPool: ["pulse","guard"], rewardCount: 2, healPercent: 30,
+  map: [
+    { node: "N1", placement }, { node: "N2", placement },
+    { node: "N3", choices: ["reward","rest"] }, { node: "N4", placement },
+    { node: "N5", choices: ["rest","reward"] }, { node: "N6", placement }
+  ]
+}
+```
+
+- upgraded는 강화 후 효과 **전체 배열**이다. cost와 target, exhaust(기본 false)는 공통이다. 비용 확인 후 한 번 지불하고 hand → resolving으로 옮긴다. 파생 효과까지 끝나면 discard 또는 exhaust로 보낸다. 패배로 폐기할 때도 해결 중인 카드는 정리한다.
+- 조우는 1~3개 슬롯이다. 같은 정의의 적도 독립 상태를 가진다. 사망해도 배열을 재정렬하지 않는다. death와 second는 생략 가능하다. intent ID는 패턴 내 유일하다. 전투 시작과 적 종료 ②에서 생존자마다 combat 1회 소비한다. cycle도 소비하며 첫 항목부터 순환한다. weighted는 weight(기본 1)의 합에 난수를 곱해 내리고 선언순 누적 구간을 고른다. HP 비율이 percent 이하가 된 다음 선택 시 second로 한 번 전환하고 위치를 0으로 초기화한다. 확정한 intent.effects 그대로 실행한다.
+- 유물 triggers의 on은 적 개별 사망 death 또는 플레이어 종료 player_turn_end다. 시험의 드로우 후 피해는 선언 대상에서 제외한다. 카드의 지속 트리거 슬롯은 M0에 없다.
+
+## 완전순서와 종료
+
+한 명령에 FIFO 하나를 쓴다. 행동의 효과 배열을 선언순으로 먼저 등록한다. 전체 대상 하나는 한 작업이다. 발생한 사망마다 즉시 확정하고 누출 감소 생략을 표시한 뒤 본인 폭발 → 유물 획득순 → 각 triggers 및 effects 배열순으로 꼬리에 붙인다. 기존 대기분이 모두 먼저다. 사망한 대상·죽은 발생원의 일반 행동은 취소한다. 본인 폭발만 사망 후 한 번 허용한다. HP 0인 플레이어는 모든 단계에서 즉시 패배하고 대기 목록을 폐기한다. 이후 단계 트리거는 등록하지 않는다. 승리보다 패배가 우선이다.
+
+동시 대기 64개, 명령 전체 최대 256회 dequeue다. 소진 단계 사이에도 예산을 공유한다. 재귀 drain이나 상한 초과는 운영·시험 모두 effect loop 오류로 중단하며 미완료 명령은 반영하지 않는다.
+
+1. 전투 시작에 덱 전부를 shuffle로 한 번 섞고 첫 intent를 정한다. 플레이어 턴 시작마다 방벽 제거, 에너지 rules.energy로 재설정, rules.draw장 추가 순이다. 첫 턴도 같고 손패 제한은 없다. 배열 앞이 맨 위다. draw를 먼저 소진하고 부족할 때만 discard 전체를 최대 한 번 섞는다. 둘 다 비면 종료한다. resolving과 exhaust는 섞지 않는다.
+2. 플레이어 행동은 카드별 파생 큐 소진·카드 정리 직후 승리 검사한다. end_turn은 바로 player_turn_end에 진입한다.
+3. 플레이어 종료 ① 손패 순서대로 전부 버림 → ② 플레이어, 적 배치순 누출 및 사망 확정·등록 후 플레이어 약화, 취약 감소 → ③ 등록된 큐 전부 해결 → ④ 생존 플레이어 유물 종료 트리거 등록·소진 → ⑤ 과열 → ⑥ 판정 후 exit. 전멸해도 ⑥까지 진행한다. 종료 중 뽑은 손패는 다음 턴까지 남는다.
+4. 계속이면 적 턴 시작에 적 방벽만 제거한다. 적 행동은 생존자 배치순으로 한 명씩 완결하고 매번 파생 큐 소진 후 판정한다. 적 종료 ① 생존 적별 약화, 취약 감소 → ② 다음 intent → ③ 판정 후 exit. 누출과 과열은 처리하지 않는다.
+5. 승리 시 판정 → exit → combat:end, 패배 시 즉시 combat:end다. 다음 턴으로 가면 증가 전에 종료 턴 해시를 남긴다. 같은 end_turn 명령의 뒤쪽은 다음 턴 번호로 기록된다.
+
+## 런·UI 경계
+
+`createRun(campaign)`은 map.ts에서 가져온다. UI는 snapshot()의 분리된 읽기 전용 Snapshot과 고정 선언만 참조하고 dispatch(command)로만 조작한다. 시작 전 snapshot은 undefined다. 성공 true, 잘못된 입력·단계·중복 id·해결 중 재진입·잔액 부족은 false이며 상태·RNG·로그가 유지된다. 모든 입력은 비어 있지 않은 고유 문자열 id와 type을 가진다. record()는 적용된 정규 입력만 반환한다. 연출·시간·자동 사건은 명령에 넣지 않는다.
+
+| type | 추가 필드와 가능 시점 |
+|---|---|
+| run_start | `startCommand(campaign, seed, id)` 사용. uint32 seed, 시작 덱 순서의 deck=[{id:"c01",card:"pulse",upgraded:false},…], relics=[시작 유물 ID]. 선언과 일치해야 한다 |
+| map_select | map에서 다음 node("N1"~"N6")만. N3·N5에만 choice="rest" 또는 "reward" 필수 |
+| play_card | battle의 player_action에서 card=손패 인스턴스 ID, target=슬롯 ID 또는 self/all |
+| end_turn | 같은 행동 단계, 추가 필드 없음 |
+| reward_pick / reward_skip | 일반 승리 후 reward. pick에만 card=후보 정의 ID |
+| relic_pick / relic_skip | 분기 reward 선택 후 relic. pick에만 relic=후보 정의 ID |
+| rest_choose | rest에서 action="heal" 또는 action="upgrade"와 card=미강화 인스턴스 ID |
+
+```ts
+const game = createRun(example)
+game.dispatch(startCommand(example, 11, "start"))
+game.dispatch({ type: "map_select", id: "go", node: "N1" })
+game.dispatch({ type: "end_turn", id: "end1" })
+```
+
+- Snapshot은 screen(map/battle/reward/relic/rest/victory/defeat), index(0 기반 현재 또는 진입할 슬롯), hp, deck, relics, options(후보 ID 배열), streams, battle(null 또는 BattleState)을 준다. 최대 HP와 분기 표시는 선언의 maxHp, map[index]에서 읽는다. 승패 화면은 입력이 닫힌다.
+- BattleState는 turn(1부터), phase, result(continue/victory/defeat), hp, energy, barrier, statuses(양수만 있는 상태 사전), deck, relics, streams, zones(draw/hand/discard/resolving/exhaust별 인스턴스 ID 배열), enemies를 준다. 각 적은 id, enemy(정의 ID), hp, barrier, statuses, intent(선택한 선언), cursor, second를 가진다. 전투 중 입력 가능한 안정 단계는 player_action뿐이다.
+- N1·N2·N4 승리 시 rewardPool에서 rewardCount개를 reward stream으로 순차 비복원 추출한다. 선택하면 다음 c번호로 미강화 카드 한 장을 추가한다. N6 승리는 즉시 런 승리다. N3·N5는 각각 독립 선택이다. 유물 후보는 relicPool 순서에서 보유분을 제외하고 난수를 쓰지 않는다. 휴식은 최대 HP × healPercent / 100 올림만큼 최대치까지 회복하거나 한 장을 1회 강화한다. HP·덱과 강화·유물 순서·stream은 유지하고 전투 상태는 매번 새로 만든다. 소모 카드도 돌아온다.
+- save.ts의 save(campaign, storage, game, savedAt)와 load(campaign, storage)는 map 화면에서만 체크포인트를 저장·복원한다. 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다. 빈 키는 undefined, 손상·미지원 버전은 예외이며 삭제하거나 덮어쓰지 않는다. 기존 정상 원본을 먼저 백업한다. tests/_fixtures/save-v1.json은 영구 동결한다. 실제 버전 전환 시 구버전 로더와 변환 검증이 필요하다.
+
+## 재현과 golden 변경 절차
+
+- 런당 한 번 `십진 seed:stream명`의 ASCII 바이트를 FNV-1a 32로 파생한다. map은 예약, combat·reward·shuffle은 각각 위 소비 지점에서만 Mulberry32를 전진시킨다. Fisher–Yates는 끝에서 앞으로, n장에 max(0,n−1)회 소비한다. streams에 state와 누적 draws를 기록한다. 시작점 해시는 주기 분리를 보장하지 않는다.
+- record()의 engineVersion, rngVersion, contentVersion, commands, streams, trace, turns, finalHash를 모두 비교한다. 객체 키 정렬·배열순 유지 JSON의 UTF-8 FNV-1a 64 지문을 쓴다. UI·시각·로그는 상태에서 제외한다. 런은 전투 상태를 해당 전투 해시로 치환한다. 턴 번호는 전투별로 재시작하고 전투 밖 입력은 0이다. 최초 trace 차이는 턴과 0 기반 인덱스 또는 레코드 끝으로, 상태 단독 차이는 턴별 비교와 최종 해시로 진단한다.
+- 단일 전투는 replay(battle, victory), 전체 런은 replayRun(campaign, expected), 합성은 interaction(key).record로 검사한다. 합성 seed=1, turn=1에서 end_turn 하나를 입력하고 다음 적 시작 진입, 승리 exit 또는 즉시 패배까지 관찰한다. 합성의 trace에는 승리 exit 뒤 알림을 포함하지 않는다.
+- 갱신 전 기존 파일의 해시와 최초 차이를 남긴다. 변경한 요구와 버전, 수치 손계산, 추가·삭제·수정한 행별 이유를 먼저 확인한다. 독립 입력으로 후보를 메모리에 생성하고 기존 trace·턴별 해시·stream·명령을 대조한 후에만 작성자가 의도한 파일에 반영한다. 테스트·CI는 기대 파일을 읽기만 하며 자동 갱신하지 않는다.
+- 각 기대 trace 한 행 변조 → 해당 테스트 종료 1과 최초 턴·인덱스 확인 → finally에서 바이트 복원 및 SHA-256 대조 → 전체 테스트와 npm run replay:golden 재실행 순이다. FIFO 변경은 V-7 재귀 반례까지 검증한다. **golden 갱신은 R-4 교차검토 대상이며 변경 사유 없는 갱신은 반려한다.**

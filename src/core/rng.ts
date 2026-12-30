@@ -1,16 +1,18 @@
-export const rngVersion = "mulberry32-v1";
+export const rngVersion = "mulberry32-fnv32-v2";
 
-function stream(state: number) {
+function stream(seed: number, name: string) {
+  let state = 0x811c9dc5;
+  for (const c of seed + ":" + name) state = Math.imul(state ^ c.charCodeAt(0), 0x01000193);
   return { state: state >>> 0, draws: 0 };
 }
 
 export function seedStreams(seed: number) {
   if (seed !== (seed >>> 0)) throw new RangeError("Expected uint32 seed");
   return {
-    map: stream(seed ^ 0x243f6a88),
-    combat: stream(seed ^ 0x85a308d3),
-    reward: stream(seed ^ 0x13198a2e),
-    shuffle: stream(seed ^ 0x03707344),
+    map: stream(seed, "map"),
+    combat: stream(seed, "combat"),
+    reward: stream(seed, "reward"),
+    shuffle: stream(seed, "shuffle"),
   };
 }
 
