@@ -1,10 +1,11 @@
 {
   "actor": "claude",
-  "taskId": "m0-harness-crossreview",
+  "taskId": "m0-contracts-crossreview",
   "paths": [
     "locks/claude.lock.json",
-    "reviews/0022-m0-harness-claude.md"
+    "docs/design/m0-engine-requirements.md",
+    "reviews/0025-m0-contracts-claude.md"
   ],
-  "createdAt": "2026-12-30T05:35:00Z",
-  "expiresAt": "2026-12-31T05:35:00Z"
+  "createdAt": "2026-12-30T06:10:00Z",
+  "expiresAt": "2026-12-31T06:10:00Z"
 }
