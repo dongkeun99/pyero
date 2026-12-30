@@ -1,12 +1,12 @@
 {
   "actor": "claude",
-  "taskId": "worklog-2026-12-30",
+  "taskId": "m0-engine-requirements",
   "paths": [
-    "docs/worklog.md",
+    "docs/design/m0-engine-requirements.md",
     "locks/claude.lock.json",
-    "reviews/0015-worklog-claude.md",
-    "reviews/0017-worklog-claude.md"
+    "reviews/0018-m0-engine-requirements-claude.md",
+    "reviews/0020-m0-engine-requirements-claude.md"
   ],
-  "createdAt": "2026-12-30T04:40:00Z",
-  "expiresAt": "2026-12-31T04:40:00Z"
+  "createdAt": "2026-12-30T05:05:00Z",
+  "expiresAt": "2026-12-31T05:05:00Z"
 }
