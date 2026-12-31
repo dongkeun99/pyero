@@ -1,10 +1,10 @@
 {
     "actor":  "codex",
-    "taskId":  "saved-mark-shift-review",
+    "taskId":  "midgame-pressure-review",
     "paths":  [
                   "locks/codex.lock.json",
-                  "reviews/0064-saved-mark-shift-codex.md"
+                  "reviews/0067-midgame-pressure-codex.md"
               ],
-    "createdAt":  "2026-12-31T08:03:25.4564101Z",
-    "expiresAt":  "2026-12-31T10:03:25.4564101Z"
+    "createdAt":  "2026-12-31T08:55:43.6708786Z",
+    "expiresAt":  "2026-12-31T10:55:43.6708786Z"
 }
