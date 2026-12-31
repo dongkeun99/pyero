@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { campaign } from "../../src/content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../../src/core/map.ts";
 import { installDom, makeNode, textOf, type StubNode } from "./dom-stub.ts";
-import { buildView, nextCommandId, SCREEN } from "../../src/ui/model.ts";
+import { buildView, flatten, gateFor, healOverflow, nextCommandId, nounLines, planAct, planPickCard, planPickTarget, planPlay, runStep, SCREEN, type Action } from "../../src/ui/model.ts";
 
 const NEWLINE = String.fromCharCode(10);
 
@@ -22,15 +22,36 @@ function bodyOf(source: string, marker: string): string {
   return bodyFrom(source, at);
 }
 
-/** `at` 부터 시작하는 블록의 본문. 열 0 의 닫는 괄호까지다. */
+/**
+ * `at` 부터 시작하는 블록의 본문. **중괄호를 세어** 끝을 찾는다.
+ *
+ * 전에는 "열 0 의 닫는 괄호" 를 찾았는데, 그러면 `onAct: action => {` 처럼 **들여쓴**
+ * 블록은 끝을 찾지 못하고 **뒤의 본문까지 통째로** 가져왔다 (reviews/0083 F-8).
+ * 그 상태로 "이 블록 안에 dispatch 가 없다" 를 검사하면 엉뚱한 함수를 보고 있는 것이다.
+ * 문자열·주석 안의 괄호는 세지 않는다.
+ */
 function bodyFrom(source: string, at: number): string {
   const rest = source.slice(at);
-  // 줄끝이 CRLF 라 정규식 대신 **줄 단위**로 열 0 의 닫는 괄호를 찾는다.
-  const lines = rest.split(NEWLINE);
-  let used = 0;
-  for (let i = 1; i < lines.length; i++) {
-    used += lines[i - 1]!.length + 1;
-    if (lines[i]!.replace(String.fromCharCode(13), "") === "}") return rest.slice(0, used);
+  const open = rest.indexOf("{");
+  assert.ok(open >= 0, "블록의 여는 괄호를 찾지 못했다");
+  let depth = 0;
+  let quote = "";
+  let comment = "";
+  for (let i = open; i < rest.length; i++) {
+    const c = rest.charAt(i);
+    const next = rest.charAt(i + 1);
+    if (comment === "line") { if (c === NEWLINE) comment = ""; continue; }
+    if (comment === "block") { if (c === "*" && next === "/") { comment = ""; i++; } continue; }
+    if (quote !== "") {
+      if (c === String.fromCharCode(92)) { i++; continue; }
+      if (c === quote) quote = "";
+      continue;
+    }
+    if (c === "/" && next === "/") { comment = "line"; i++; continue; }
+    if (c === "/" && next === "*") { comment = "block"; i++; continue; }
+    if (c === '"' || c === "'" || c === String.fromCharCode(96)) { quote = c; continue; }
+    if (c === "{") depth++;
+    else if (c === "}") { depth--; if (depth === 0) return rest.slice(0, i + 1); }
   }
   assert.fail("블록의 끝을 찾지 못했다");
 }
@@ -91,6 +112,34 @@ function started(seed: number): Game {
   const game = createRun(campaign);
   assert.ok(game.dispatch(startCommand(campaign, seed, nextCommandId(game))));
   return game;
+}
+
+/**
+ * 런을 한 걸음 나아간다. **카드를 낼 수 있으면 낸다** — `actions[0]` 만 계속 고르면
+ * 전투에서 져서 맵 갈림길까지 가지 못한다 (실측: 시드 101 이 N2 에서 끝난다).
+ * 대상 지정이 필요하면 첫 적을 고른다. 더 둘 수가 없으면 false.
+ */
+function stepRun(game: Game): boolean {
+  const snapshot = game.snapshot();
+  if (snapshot === undefined) return false;
+  const view = buildView(snapshot, campaign);
+  const send = (move: Action["move"]) =>
+    game.dispatch({ ...move, id: nextCommandId(game) } as RunCommand);
+  if (snapshot.screen === "battle") {
+    const play = view.actions.find(a => a.key.startsWith("play:"));
+    if (play !== undefined) return send(play.move);
+    // 대상 지정이 필요한 카드 — 낼 수 있는 첫 장을 골라 첫 적에게 적용한다.
+    const card = view.hand.find(c => c.playable);
+    if (card !== undefined) {
+      const aiming = buildView(snapshot, campaign, { picked: card.key });
+      const hit = aiming.actions.find(a => a.key.startsWith("hit:"));
+      if (hit !== undefined) return send(hit.move);
+    }
+    const end = view.actions.find(a => a.key === "end");
+    return end === undefined ? false : send(end.move);
+  }
+  const next = view.actions[0];
+  return next === undefined ? false : send(next.move);
 }
 
 function toBattle(game: Game): boolean {
@@ -245,10 +294,181 @@ test("전력이 남으면 턴 종료 전에 묻는다", () => {
   // 왼쪽이 취소여야 한다 — row 에 취소를 먼저 넣는다.
   assert.ok(modal.indexOf("row.append(no)") < modal.indexOf("row.append(yes)"),
     "취소가 왼쪽이 아니다");
-  // 전력이 남을 때만 묻는다.
-  const act = main.slice(main.indexOf("onAct: action =>"), main.indexOf("onPickCard"));
-  assert.ok(act.includes("energyLeft"), "남은 전력을 보지 않는다");
-  assert.ok(act.includes("left > 0"), "전력이 남았는지 보지 않는다");
+  // **전력이 남을 때만 묻는다** — 문자열이 아니라 실제 판단으로 확인한다.
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const end = (g: Game) => {
+    const view = buildView(g.snapshot()!, campaign);
+    return gateFor(view.actions.find(a => a.key === "end")!, g.snapshot()!, campaign);
+  };
+  // 턴 1 은 전력이 가득이므로 반드시 묻는다.
+  const asked = end(game);
+  assert.ok(asked !== undefined, "전력이 남았는데 묻지 않는다");
+  assert.match(asked.body.join(" "), /전력이 \d+ 남아/, "남은 전력을 말하지 않는다");
+  // 전력을 다 쓰면 묻지 않는다.
+  let guard = 0;
+  while (guard++ < 40 && (buildView(game.snapshot()!, campaign).energyLeft ?? 0) > 0) {
+    const view = buildView(game.snapshot()!, campaign);
+    const play = view.actions.find(a => a.key.startsWith("play:"));
+    if (play === undefined) break;
+    if (!game.dispatch({ ...play.move, id: nextCommandId(game) } as RunCommand)) break;
+  }
+  if ((buildView(game.snapshot()!, campaign).energyLeft ?? 0) === 0) {
+    assert.equal(end(game), undefined, "전력이 없는데도 턴 종료를 묻는다");
+  }
+});
+
+test("확인이 필요한 수와 아닌 수가 실제 판단에서 갈린다", () => {
+  // **소스 문자열 검사로는 부족하다** (reviews/0083 F-8) — `over <= 0` 을 `>= 0` 으로
+  // 바꿔도, `onAct` 가 확인 전에 보내도 84건이 전부 통과했다. 판단을 **실제로 호출**한다.
+  const game = started(101);
+  /** 그 화면의 모든 수에 대해 확인 여부를 모은다. */
+  const gates = (): { key: string; type: string; asked: boolean; title?: string }[] => {
+    const snapshot = game.snapshot()!;
+    return buildView(snapshot, campaign).actions.map(a => {
+      const choice = gateFor(a, snapshot, campaign);
+      return { key: a.key, type: a.move.type, asked: choice !== undefined,
+        ...(choice === undefined ? {} : { title: choice.title }) };
+    });
+  };
+  const seen = new Map<string, boolean>();
+  let guard = 0;
+  let forks = 0;
+  let singles = 0;
+  while (guard++ < 2000) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    for (const g of gates()) {
+      // 같은 명령 종류는 같은 답이어야 한다 — 화면마다 다르면 문구가 갈라진다.
+      // 단 map_select 와 end_turn 은 조건부라 종류만으로 정해지지 않는다.
+      if (g.type !== "map_select" && g.type !== "end_turn") {
+        const before = seen.get(g.type);
+        if (before !== undefined) {
+          assert.equal(g.asked, before, g.type + ": 같은 종류인데 확인 여부가 갈린다");
+        }
+        seen.set(g.type, g.asked);
+      }
+    }
+    if (snapshot.screen === "map") {
+      const all = gates().filter(g => g.type === "map_select");
+      if (all.length > 1) { forks++; for (const g of all) assert.ok(g.asked, "갈림길을 묻지 않는다"); }
+      else { singles++; for (const g of all) assert.ok(!g.asked, "길이 하나뿐인데 묻는다"); }
+    }
+    if (!stepRun(game)) break;
+  }
+  assert.ok(forks > 0, "갈림길을 한 번도 만나지 못했다");
+  assert.ok(singles > 0, "단일 경로를 한 번도 만나지 못했다");
+  // 되돌릴 수 없는 수는 전부 물어야 한다.
+  for (const type of ["reward_pick", "reward_skip", "relic_pick", "relic_skip", "rest_choose"]) {
+    if (seen.has(type)) assert.equal(seen.get(type), true, type + " 를 묻지 않는다");
+  }
+  // 되돌릴 수 있는 수는 묻지 않는다 — 확인 피로를 만들지 않는다.
+  for (const type of ["play_card", "hand_refresh", "reward_reroll"]) {
+    if (seen.has(type)) assert.equal(seen.get(type), false, type + " 까지 묻는다");
+  }
+});
+
+test("회복 초과는 실제로 넘칠 때만 묻는다", () => {
+  // `over <= 0` → `over >= 0` 변조가 84건을 통과했다 (reviews/0083 F-8).
+  //
+  // **체력이 가득한 판만 보면 부족하다.** 시작 직후에는 어떤 회복이든 넘치므로
+  // "안 넘치는데도 1 을 돌려주는" 변조와 구별되지 않는다 — 실제로 `Math.max(0, …)` 를
+  // `Math.max(1, …)` 로 바꿔도 통과했다. 체력을 낮춘 판까지 함께 본다.
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const live = game.snapshot()!;
+  const healCard = campaign.cards.find(c =>
+    c.effects.some(e => e.kind === "heal") && !c.effects.some(e => e.kind !== "heal"));
+  assert.ok(healCard !== undefined, "순수 회복 카드가 콘텐츠에 없다");
+  const amount = healCard.effects.reduce((s, e) => s + (e.kind === "heal" ? e.amount : 0), 0);
+  assert.ok(amount > 1, "회복량이 1 이하라 경계를 만들 수 없다");
+
+  /** 체력과 덱을 바꾼 **사본**. `healOverflow` 는 순수 함수라 snapshot 만 보면 된다. */
+  const withHp = (hp: number) => {
+    // 사본이므로 readonly 를 풀어도 실제 상태는 건드리지 않는다 (§5.4 — UI 는 읽기만 한다).
+    const copy = structuredClone(live) as unknown as
+      { hp: number; battle: { deck: { id: string; card: string }[] } };
+    copy.hp = hp;
+    copy.battle.deck = [...copy.battle.deck, { id: "probe", card: healCard.id }];
+    return copy as unknown as typeof live;
+  };
+  const max = campaign.maxHp;
+  for (const [hp, want] of [
+    [max - amount - 5, 0],  // 한참 모자람 — 묻지 않는다
+    [max - amount, 0],      // **정확히 꽉 참** — 버려지는 것이 없으므로 묻지 않는다
+    [max - amount + 1, 1],  // 1 넘침
+    [max, amount],          // 만피 — 전부 버려진다
+  ] as [number, number][]) {
+    assert.equal(healOverflow(withHp(hp), "probe", campaign), want,
+      `체력 ${hp}/${max} 에 회복 ${amount}: 초과량이 ${want} 여야 한다`);
+  }
+
+  // 회복이 없는 카드는 **체력과 무관하게** 0 이다.
+  const plain = live.battle!.deck.find(d => {
+    const c = campaign.cards.find(x => x.id === d.card)!;
+    const es = d.upgraded === true ? c.upgraded : c.effects;
+    return !es.some(e => e.kind === "heal");
+  });
+  assert.ok(plain !== undefined, "회복 없는 카드를 찾지 못했다");
+  for (const hp of [1, max - 1, max]) {
+    assert.equal(healOverflow(withHp(hp), plain.id, campaign), 0,
+      plain.card + ": 회복이 없는데 초과를 말한다");
+  }
+
+  // 있지도 않은 인스턴스는 0 이다 (물어서는 안 된다).
+  assert.equal(healOverflow(live, "없는카드", campaign), 0, "모르는 카드를 묻는다");
+  assert.equal(healOverflow(undefined, "c01", campaign), 0, "판이 없는데 묻는다");
+});
+
+test("만피 회복 확인은 회복량 0을 가리킨다", () => {
+  // `mark: "0"` 은 `indexOf` 가 "최대치 40" 의 0 을 먼저 집는다 (reviews/0083 F-4).
+  const game = started(101);
+  const snapshot = game.snapshot()!;
+  const rest = { key: "heal", label: "회복", detail: "",
+    move: { type: "rest_choose", action: "heal" }, tone: "normal" } as Action;
+  // 만피 상태 (시작 직후)
+  assert.equal(snapshot.hp, campaign.maxHp, "시작이 만피가 아니다");
+  const full = gateFor(rest, snapshot, campaign);
+  assert.ok(full !== undefined, "회복을 묻지 않는다");
+  const line = full.body.find(b => b.includes("회복량")) ?? "";
+  assert.ok(line.length > 0, "회복량을 말하지 않는다: " + full.body.join(" / "));
+  assert.ok(full.mark !== undefined && full.mark.length > 1,
+    "강조가 한 글자다 — 앞선 숫자의 자릿수를 집는다: " + full.mark);
+  assert.ok(line.includes(full.mark), "강조 구절이 본문에 없다: " + full.mark);
+  // **구절 전체를 비교한다.** 시작점부터 문장 끝만 보면 `"회복량"` 처럼 **짧은** 구절도
+  // 통과한다 — 수치가 강조 밖으로 빠져도 모른다 (reviews/0085 F-4).
+  assert.equal(full.mark, "회복량은 0",
+    "강조가 회복량 수치를 포함하지 않는다: " + full.mark);
+  // 본문에서 **처음 나오는 자리**가 그 구절이어야 한다 ("최대치 40" 의 0 이 먼저 잡히면 안 된다).
+  const at = line.indexOf(full.mark);
+  assert.equal(line.slice(at), "회복량은 0입니다.",
+    "강조가 회복량이 아닌 곳을 가리킨다: " + line.slice(0, at) + "[" + full.mark + "]");
+  // 본문 전체에서 **정확히 한 번**만 나와야 `indexOf` 가 틀릴 수 없다.
+  const whole = full.body.join(" ");
+  assert.equal(whole.split(full.mark).length - 1, 1,
+    "강조 구절이 본문에 여러 번 나온다: " + full.mark);
+
+  // **다른 확인 문구에도 같은 함정이 없는지** 함께 본다 — mark 가 본문에 정확히 한 번
+  // 나오고, 한 글자가 아니어야 한다 (reviews/0085 F-4 가 전수로 확인한 성질이다).
+  const seen: string[] = [];
+  const walk = started(7);
+  let guard = 0;
+  while (guard++ < 2000) {
+    const snap = walk.snapshot()!;
+    if (snap.screen === "victory" || snap.screen === "defeat") break;
+    for (const action of buildView(snap, campaign).actions) {
+      const choice = gateFor(action, snap, campaign);
+      if (choice?.mark === undefined) continue;
+      seen.push(action.key);
+      const text = choice.body.join(" ");
+      assert.ok(choice.mark.length > 1,
+        action.key + ": 강조가 한 글자다 — 엉뚱한 자릿수를 집는다: " + choice.mark);
+      assert.equal(text.split(choice.mark).length - 1, 1,
+        action.key + ": 강조 구절이 본문에 " + (text.split(choice.mark).length - 1) + "번 나온다");
+    }
+    if (!stepRun(walk)) break;
+  }
+  assert.ok(seen.length >= 3, "강조가 있는 확인 문구를 충분히 보지 못했다: " + seen.length);
 });
 
 test("수를 둘 때마다, 그리고 쉬는 동안에도 저장한다", () => {
@@ -497,6 +717,514 @@ function cssBlocksOf(css: string, selector: string): string {
 
 // ── 오너 8차 판정 ────────────────────────────────────────────────
 
+test("손패는 줄당 장수마다 제 폭을 재서 한 열로 떨어진다", async () => {
+  // 카드 앞면은 **글자가 없어도** 비용 1.75rem + 좌우 여백 1.4rem + 안쪽 간격 0.5rem +
+  // 테두리 2px 를 쓴다. k장이 한 줄에 서면 그 사이 간격 (k−1) × 0.5rem 이 더 든다.
+  //
+  // 임계값을 5열 하나로 고정했더니 현 캠페인에서 깨졌다 (reviews/0087 F-11) —
+  // 손패 교환이 "지금 장수만큼" 다시 뽑아 **9장·11장이 실제로 나오고**, 11장이면 윗줄이
+  // 6장이라 루트 32px·손패 672px 에서 한 칸이 98.67px 다(필요 118.8px). 테두리 2px 를
+  // 빠뜨린 것도 그때 함께 틀렸다. 그래서 **줄당 장수마다** 임계값을 둔다.
+  const { handGrid, MAX_ROW } = await import("../../src/ui/dom.ts");
+  const css = readFileSync("styles/base.css", "utf8");
+  const hand = cssBlocksOf(css, ".hand");
+  // **컨테이너는 바깥(.screen)이다** (reviews/0089 F-11) — 손패 자신에 걸면 질의가
+  // 제 부모의 트랙을 바꿀 수 없어, span 만 풀려도 반복 트랙의 간격 합이 남는다.
+  assert.ok(!/container-type/.test(hand),
+    "손패 자신이 컨테이너다 — 그러면 제 트랙 목록을 질의로 바꿀 수 없다");
+  assert.match(cssBlocksOf(css, ".screen"), /container-type:\s*inline-size/,
+    "폭을 재는 바깥 컨테이너가 없다");
+
+  // 최소 칸 폭의 구성요소를 **CSS 선언에서** 읽는다. 하나라도 바뀌면 임계값이 어긋난다.
+  const read = (selector: string, re: RegExp, label: string) => {
+    const at = css.indexOf(selector);
+    assert.ok(at >= 0, selector + " 규칙이 없다");
+    const m = re.exec(css.slice(at, css.indexOf("}", at)));
+    assert.ok(m !== null, label + " 을 읽지 못했다");
+    return Number(m[1]);
+  };
+  const cost = read(".card-cost {", /min-width:\s*([0-9.]+)rem/, "비용 칸 최소 폭");
+  const pad = read(".card-face {", /padding:\s*[0-9.]+rem\s+([0-9.]+)rem/, "앞면 좌우 여백");
+  const inner = read(".card-face {", /gap:\s*[0-9.]+rem\s+([0-9.]+)rem/, "앞면 안쪽 간격");
+  const border = read(".card-face {", /border:\s*([0-9.]+)px/, "앞면 테두리");
+  const gapAt = hand.indexOf("gap:");
+  const colGap = /gap:\s*([0-9.]+)rem/.exec(hand.slice(gapAt));
+  assert.ok(colGap !== null, "손패 열 간격을 읽지 못했다");
+  const gap = Number(colGap[1]);
+  const perCardRem = cost + 2 * pad + inner;
+  const perCardPx = 2 * border;
+
+  // 줄당 장수별 규칙을 전부 모아 **공식과 대조**한다.
+  const rules = [...css.matchAll(
+    /@container \(max-width: calc\(([0-9.]+)rem \+ ([0-9.]+)px\)\)\s*\{\s*\.hand\[data-row="(\d+)"\] \{ grid-template-columns: minmax\(0, 1fr\) !important; \}\s*\.hand\[data-row="\d+"\] > \.card \{ grid-column: auto !important; \}\s*\}/g)];
+  assert.ok(rules.length > 0, "줄당 장수별 폭 규칙이 하나도 없다");
+  const covered = new Set<number>();
+  for (const [, remRaw, pxRaw, kRaw] of rules) {
+    const k = Number(kRaw);
+    covered.add(k);
+    const wantRem = k * perCardRem + (k - 1) * gap;
+    const wantPx = k * perCardPx;
+    assert.ok(Math.abs(Number(remRaw) - wantRem) < 0.01,
+      `${k}장 임계값이 ${remRaw}rem 인데 공식은 ${wantRem.toFixed(2)}rem 이다`);
+    assert.equal(Number(pxRaw), wantPx,
+      `${k}장 임계값의 테두리 몫이 ${pxRaw}px 인데 ${wantPx}px 여야 한다`);
+  }
+  // 2장부터 `MAX_ROW` 까지 **빠짐없이** 있어야 한다 — 빠진 줄 수는 판정이 없다.
+  for (let k = 2; k <= MAX_ROW; k++) {
+    assert.ok(covered.has(k), k + "장 줄의 폭 규칙이 없다");
+  }
+  assert.ok(!covered.has(MAX_ROW + 1),
+    "규칙이 MAX_ROW 를 넘어간다 — dom.ts 의 한 열 대체와 범위가 어긋난다");
+
+  // **현 캠페인에서 실제로 나오는 장수**를 전부 덮는지. handGrid 의 윗줄 수가 기준이다.
+  for (const count of [3, 4, 5, 6, 7, 8, 9, 10, 11, 12]) {
+    const top = handGrid(count).top;
+    assert.ok(top <= MAX_ROW || count > 2 * MAX_ROW,
+      `${count}장이면 윗줄 ${top}장인데 규칙이 ${MAX_ROW}장까지뿐이다`);
+  }
+  // 9장·11장은 Codex 가 시드 11·1 로 실제 재현했다. 그 줄 수가 덮이는지 명시한다.
+  assert.equal(handGrid(9).top, 5, "9장의 윗줄이 5장이 아니다");
+  assert.equal(handGrid(11).top, 6, "11장의 윗줄이 6장이 아니다");
+  assert.ok(covered.has(5) && covered.has(6), "9장·11장의 줄 수가 덮이지 않는다");
+});
+
+test("규칙이 덮지 못하는 긴 손패는 한 열로 그린다", async () => {
+  // 폭 판정 규칙은 `MAX_ROW` 장까지뿐이다. 그보다 긴 줄은 **코드가** 한 열로 떨어뜨린다 —
+  // 상수 하나를 키우는 쪽은 다음 한계에서 또 깨진다 (reviews/0087 F-11).
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const restore = installDom();
+  const seen: { count: number; cols: string; row: string; spans: string[] }[] = [];
+  try {
+    const { paint, handGrid, MAX_ROW } = await import("../../src/ui/dom.ts");
+    const base = buildView(game.snapshot()!, campaign);
+    const card = base.hand[0]!;
+    // 손패 길이만 늘린 **뷰**를 만든다. 엔진 상태는 건드리지 않는다 (§5.4 — 연출 값이다).
+    for (const count of [2 * MAX_ROW, 2 * MAX_ROW + 1, 2 * MAX_ROW + 6]) {
+      const hand = Array.from({ length: count }, (_, i) => ({ ...card, key: "k" + i }));
+      const host = makeNode("div");
+      paint(host as never, { ...base, hand } as never, handlers as never,
+        false, undefined, new Set());
+      const list = host.querySelector(".hand")!;
+      seen.push({ count, cols: list.style["--cards"] ?? "", row: list.dataset["row"] ?? "",
+        spans: [...new Set(list.querySelectorAll(".card").map(c => c.style["grid-column"] ?? "none"))] });
+    }
+    // 경계: MAX_ROW 장 줄까지는 격자 그대로다.
+    assert.equal(handGrid(2 * MAX_ROW).top, MAX_ROW, "경계 계산이 어긋났다");
+    assert.notEqual(seen[0]!.cols, "1", `${2 * MAX_ROW}장은 아직 격자여야 한다`);
+    // 그 위부터는 한 열이고 span 이 없다.
+    for (const got of seen.slice(1)) {
+      assert.equal(got.cols, "1", `${got.count}장이 한 열로 떨어지지 않았다 (열 ${got.cols})`);
+      assert.deepEqual(got.spans, ["none"], `${got.count}장에 span 이 남아 있다`);
+    }
+    // `data-row` 는 **자른 뒤가 아니라 자연 값**이어야 CSS 가 임계값을 고를 수 있다.
+    assert.equal(seen[0]!.row, String(MAX_ROW), "줄당 장수를 알려 주지 않는다");
+  } finally { restore(); }
+});
+
+test("고른 카드에 테두리 표시가 붙는다", async () => {
+  // 하단 안내 문구를 없앤 대신 카드 자체로 알린다 (오너 10차 판정).
+  // **모델이 표시를 내도 dom 이 class 를 안 붙이면 아무 일도 없다** — 실제로 그랬다.
+  //
+  // **자리를 여러 개 바꿔 가며 본다** (reviews/0081 F-8). 한 자리만 보면
+  // "언제나 N번에 붙인다" 는 버그가 그 자리에서만 정답과 겹쳐 통과한다 —
+  // 실제로 `index === 1` 변조가 둘째만 검사하던 판을 그대로 통과했다.
+  // 고르지 않은 판(0개)까지 함께 봐야 "늘 하나는 붙인다" 도 걸린다.
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const restore = installDom();
+  const seen: { want: number; got: number[] }[] = [];
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    const base = buildView(game.snapshot()!, campaign);
+    assert.ok(base.hand.length >= 3, "손패가 셋 미만이라 자리를 구별할 수 없다");
+    // -1 은 "아무것도 고르지 않은" 판이다.
+    for (const want of [-1, 0, 2, base.hand.length - 1]) {
+      const host = makeNode("div");
+      const key = want < 0 ? undefined : base.hand[want]!.key;
+      const aiming = { ...base,
+        hand: base.hand.map(c => (c.key === key ? { ...c, picked: true } : c)) };
+      paint(host as never, aiming as never, handlers as never, false, undefined, new Set());
+      const cards = host.querySelector(".hand")!.querySelectorAll(".card");
+      const marked = cards.filter(li => li.className.includes("card--picked"));
+      seen.push({ want, got: marked.map(li => cards.indexOf(li)) });
+    }
+  } finally { restore(); }
+  for (const { want, got } of seen) {
+    assert.deepEqual(got, want < 0 ? [] : [want],
+      `고른 자리 ${want} 인데 표시는 [${got.join(",")}] 에 붙었다`);
+  }
+  // 테두리는 CSS 가 그린다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const at = css.indexOf(".card--picked");
+  assert.ok(at >= 0, "고른 카드를 꾸미는 규칙이 없다");
+  assert.ok(css.slice(at, css.indexOf("}", at)).includes("border-color"), "테두리를 바꾸지 않는다");
+});
+
+// ── reviews/0081 F-8: 메모리 변조에서 살아남은 것들 ───────────────
+
+test("적은 네이티브 버튼으로 고르고, 체력·예고는 이름에 섞이지 않는다", async () => {
+  // `div` 에 `role="button"` 을 씌우면 §6.3 의 semantic button 요구를 어기고
+  // 카드 안의 체력·상태·예고가 전부 버튼 이름으로 합쳐진다 (reviews/0081 F-1).
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const picks: string[] = [];
+  const restore = installDom();
+  let host: StubNode;
+  let keys: string[];
+  let view: ReturnType<typeof buildView>;
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    host = makeNode("div");
+    const base = buildView(game.snapshot()!, campaign);
+    // 대상을 고르는 중이어야 적이 selectable 이 된다.
+    view = buildView(game.snapshot()!, campaign, { picked: base.hand[0]!.key });
+    keys = view.foes.filter(f => f.selectable).map(f => f.key);
+    assert.ok(keys.length >= 1, "고를 수 있는 적이 없다");
+    paint(host as never, view as never,
+      { ...handlers, onPickTarget: (k: string) => picks.push(k) } as never,
+      false, undefined, new Set());
+  } finally { restore(); }
+
+  const units = host.querySelectorAll(".unit").filter(u => u.className.includes("unit--selectable"));
+  assert.equal(units.length, keys.length, "고를 수 있는 적 수가 다르다");
+  for (const unit of units) {
+    // **div 를 눌러서 쓰지 않는다** (dom.ts 머리 주석 = §6.3 구현 원칙).
+    assert.equal(unit.getAttribute("role"), null, "적 카드 div 가 아직 role=button 이다");
+    // div 자체에는 누름도 키도 달리지 않는다. (대역의 `tabIndex` 는 기본값이 0 이라
+    // 그것으로는 "안 건드렸다"를 구별할 수 없다 — 리스너로 본다.)
+    assert.equal((unit.listeners["click"] ?? []).length, 0, "적 카드 div 가 직접 눌린다");
+    assert.equal((unit.listeners["keydown"] ?? []).length, 0, "적 카드 div 가 키를 직접 받는다");
+    const buttons = unit.querySelectorAll(".unit-pick");
+    assert.equal(buttons.length, 1, "누를 버튼이 하나가 아니다");
+    const button = buttons[0]!;
+    assert.equal(button.tag, "button", "누를 것이 button 이 아니다");
+    assert.equal(button.type, "button", "type=button 이 아니다");
+    // 버튼 이름은 **그 적의 이름 그 자체**다. "없는지" 만 보면 빈 이름도 통과한다
+    // (reviews/0083 F-8: `unit.name` → `""` 변조가 84건을 통과했다).
+    const want = view.foes.find(f => f.key === unit.dataset["target"]);
+    assert.ok(want !== undefined, "그린 적이 뷰에 없다: " + unit.dataset["target"]);
+    assert.equal(textOf(button), want.name, "버튼 이름이 적 이름과 다르다");
+    assert.ok(textOf(button).length > 0, "버튼에 이름이 없다");
+    assert.ok(!textOf(button).includes("/"), "버튼 이름에 체력이 섞였다: " + textOf(button));
+    assert.ok(!textOf(button).includes("다음 동작"), "버튼 이름에 예고가 섞였다");
+
+    // 체력과 **예고**가 설명으로 붙는다. id 가 존재하는지만 보면
+    // `described.push(intent)` 를 지워도 통과한다 (reviews/0083 F-8) —
+    // **무엇이 붙었는지**를 본다.
+    const described = button.getAttribute("aria-describedby");
+    assert.ok(described !== null && described.length > 0, "체력·예고가 설명으로 연결되지 않았다");
+    const ids = described.split(" ");
+    const nodes = ids.map(id => {
+      const found = [...unit.querySelectorAll("p"), ...unit.querySelectorAll("dl"),
+        ...unit.querySelectorAll("div")].find(n => n.id === id);
+      assert.ok(found !== undefined, "aria-describedby 가 없는 id 를 가리킨다: " + id);
+      return found;
+    });
+    const said = nodes.map(n => textOf(n)).join(" | ");
+    assert.ok(said.includes(want.hp), "설명에 체력이 없다: " + said);
+    if (want.intent !== undefined) {
+      assert.ok(said.includes(want.intent.name),
+        "설명에 예고가 없다 — 다음에 무엇이 오는지 모르고 고르게 된다: " + said);
+    }
+    if (want.barrier > 0) {
+      assert.ok(said.includes(String(want.barrier)), "설명에 방벽이 없다: " + said);
+    }
+  }
+  // **누름이 실제로 연결돼 있다.** 등록을 지워도 통과하던 자리다 (reviews/0081 F-8).
+  const first = units[0]!.querySelectorAll(".unit-pick")[0]!;
+  assert.ok((first.listeners["click"] ?? []).length > 0, "적을 눌러도 아무 일도 없다");
+  for (const fn of first.listeners["click"] ?? []) fn();
+  assert.deepEqual(picks, [keys[0]], "누른 적이 아닌 대상이 전달됐다");
+});
+
+test("수치 강조가 화면에 실제로 그려진다", async () => {
+  // `chunk.accent === true` 를 false 로 바꿔도 78개 시험이 전부 통과했다 (reviews/0081 F-8).
+  // 모델이 강조를 내는 것과 DOM 이 `<strong>` 을 만드는 것은 별개다.
+  const game = started(101);
+  let guard = 0;
+  while (guard++ < 600 && game.snapshot()!.screen !== "reward") {
+    const action = buildView(game.snapshot()!, campaign).actions[0];
+    if (action === undefined) break;
+    if (!game.dispatch({ ...action.move, id: nextCommandId(game) } as RunCommand)) break;
+  }
+  assert.equal(game.snapshot()!.screen, "reward", "보상 화면까지 가지 못했다");
+  const host = await render(game);
+  const accents = host.querySelectorAll(".detail-accent");
+  assert.ok(accents.length > 0, "강조 조각이 하나도 그려지지 않았다");
+  for (const node of accents) {
+    assert.equal(node.tag, "strong", "강조가 strong 이 아니다 — 굵기가 글자에서 나오지 않는다");
+    assert.ok(/[0-9]/.test(textOf(node)) || textOf(node).includes("·"),
+      "수치가 아닌 것을 강조한다: " + textOf(node));
+  }
+  // 모델이 낸 강조 조각 수와 그려진 수가 같아야 한다 — 하나라도 빠지면 그만큼 평문이 된다.
+  // **행동 목록만 센다.** 설명 패널도 같은 렌더러를 쓰므로(reviews/0081 F-2) 한꺼번에
+  // 세면 어느 쪽이 빠졌는지 알 수 없다. 패널은 아래에서 따로 본다.
+  const view = buildView(game.snapshot()!, campaign);
+  const wanted = view.actions.flatMap(a => a.lines ?? [])
+    .flatMap(line => line.filter(c => c.accent === true));
+  const inActions = host.querySelector(".actions")!.querySelectorAll(".detail-accent");
+  assert.equal(inActions.length, wanted.length,
+    `행동 목록의 강조가 ${wanted.length}개인데 ${inActions.length}개 그려졌다`);
+  // 설명 패널도 같은 강조를 받는다 — 한쪽만 평문이면 세 화면이 다르게 읽힌다.
+  assert.ok(host.querySelector(".guides")!.querySelectorAll(".detail-accent").length > 0,
+    "설명 패널에는 수치 강조가 없다");
+  // 색과 굵기는 CSS 가 준다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const at = css.indexOf(".detail-accent");
+  assert.ok(at >= 0, "강조를 꾸미는 규칙이 없다");
+  const rule = css.slice(at, css.indexOf("}", at));
+  assert.ok(rule.includes("color:"), "강조에 색이 없다");
+  assert.match(rule, /font-weight:\s*700/, "강조가 굵지 않다");
+});
+
+test("보상·휴식·카드 설명이 같은 효과 줄을 쓴다", async () => {
+  // 오너 10차 판정: "보상 화면과 카드 설명 패널에도 똑같이 적용해주세요."
+  // 보상의 `...nounLines(effects)` 를 `...[]` 로 바꿔도, 카드 설명이 평문이어도
+  // 78개 시험이 전부 통과했다 (reviews/0081 F-2·F-8).
+  const game = started(101);
+  let guard = 0;
+  while (guard++ < 600 && game.snapshot()!.screen !== "reward") {
+    const action = buildView(game.snapshot()!, campaign).actions[0];
+    if (action === undefined) break;
+    if (!game.dispatch({ ...action.move, id: nextCommandId(game) } as RunCommand)) break;
+  }
+  assert.equal(game.snapshot()!.screen, "reward", "보상 화면까지 가지 못했다");
+  const view = buildView(game.snapshot()!, campaign);
+
+  // 1. 보상 후보마다 효과 줄이 있고, 그 줄이 그 카드의 효과에서 나온다.
+  const options = game.snapshot()!.options;
+  assert.ok(options.length > 0, "보상 후보가 없다");
+  for (const id of options) {
+    const action = view.actions.find(a => a.key === id);
+    assert.ok(action !== undefined, id + ": 후보가 행동에 없다");
+    const card = campaign.cards.find(c => c.id === id)!;
+    const lines = action.lines ?? [];
+    assert.equal(lines.length, card.effects.length + 1,
+      `${id}: 전력 줄 + 효과 ${card.effects.length}줄이 아니다 (${lines.length}줄)`);
+    assert.ok(flatten(lines).includes(flatten(nounLines(card.effects))),
+      `${id}: 효과 줄이 명사형 생성기에서 나오지 않았다 — ${flatten(lines)}`);
+  }
+
+  // 2. 카드 설명 패널의 같은 카드가 **같은 효과 줄**을 쓴다.
+  const cards = view.guides.find(g => g.key === "cards");
+  assert.ok(cards !== undefined, "카드 설명 묶음이 없다");
+  for (const id of options) {
+    const item = cards.items.find(i => i.key === id);
+    if (item === undefined) continue;
+    const card = campaign.cards.find(c => c.id === id)!;
+    assert.ok(item.lines !== undefined && item.lines.length > 0,
+      id + ": 카드 설명이 아직 평문 한 덩어리다");
+    assert.ok(flatten(item.lines).includes(flatten(nounLines(card.effects))),
+      `${id}: 카드 설명이 다른 생성기를 쓴다 — ${flatten(item.lines)}`);
+  }
+
+  // 3. 그 줄이 **DOM 까지** 간다. 설명 패널을 펼쳐서 확인한다.
+  const host = await render(game, new Set(["cards"]));
+  const panel = host.querySelector(".guides");
+  assert.ok(panel !== null, "설명 패널이 없다");
+  const texts = panel.querySelectorAll(".guide-text");
+  assert.ok(texts.length > 0, "카드 설명 본문이 그려지지 않았다");
+  assert.ok(texts.some(t => t.querySelectorAll(".detail-line").length > 0),
+    "카드 설명이 줄로 나뉘지 않았다 — 평문 한 덩어리다");
+  assert.ok(texts.some(t => t.querySelectorAll(".detail-accent").length > 0),
+    "카드 설명에 수치 강조가 없다");
+});
+
+test("알림은 보조기기에 두 번 읽히지 않고 포인터를 가로채지 않는다", async () => {
+  // `role="status"` 를 또 붙이면 살아 있는 영역이 둘이 된다 (reviews/0081 F-3).
+  const restore = installDom();
+  let note: StubNode | null;
+  let hostAfter: StubNode;
+  try {
+    const { toast, TOAST_MS } = await import("../../src/ui/dom.ts");
+    const host = makeNode("div");
+    toast(host as never, "대상을 고르세요.");
+    toast(host as never, "대상을 고르세요.");
+    note = host.querySelector(".toast");
+    assert.ok(note !== null, "알림이 그려지지 않았다");
+    assert.equal(host.querySelectorAll(".toast").length, 1, "같은 알림이 겹쳐 떴다");
+    // 다른 알림은 **갈아 끼운다** — 둘이 쌓이면 아래가 가려진다.
+    toast(host as never, "다른 안내.");
+    assert.equal(host.querySelectorAll(".toast").length, 1, "알림이 쌓였다");
+    hostAfter = host;
+    // 오너가 저장 표시에 고른 4초와 같다.
+    assert.equal(TOAST_MS, 4000, "알림이 떠 있는 시간이 4초가 아니다");
+  } finally { restore(); }
+  assert.equal(note.getAttribute("role"), null,
+    "알림이 두 번째 live 영역을 만든다 — #live 하나로만 알린다");
+  assert.equal(hostAfter.querySelector(".toast")!.getAttribute("aria-hidden"), "true",
+    "눈으로만 보는 사본인데 보조기기에도 읽힌다");
+  // 손패를 가려도 누름은 통과한다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const at = css.indexOf(".toast {");
+  assert.ok(at >= 0, "알림을 꾸미는 규칙이 없다");
+  const rule = css.slice(at, css.indexOf("}", at));
+  assert.ok(rule.includes("pointer-events: none"), "알림이 아래 카드의 누름을 먹는다");
+  assert.ok(rule.includes("position: fixed"), "알림이 내용을 밀어낸다");
+});
+
+test("대상을 고르는 중이면 초점이 적 버튼으로 간다", async () => {
+  // **`paint` 의 반환값이 초점 대상이다** — `main.ts` 의 키보드·포인터 경로가 둘 다
+  // 그것에 `focus()` 한다. 전에는 `.unit--selectable` 인 `div` 를 돌려줬고 그 div 에는
+  // `tabindex` 가 없어 아무 일도 하지 않았다 (reviews/0083 F-1).
+  //
+  // 반환값을 **버리는** 시험만 있어서 두 경로를 `title` 로 바꿔도 통과했다
+  // (reviews/0085 F-1). 두 경로를 각각 확인한다 — 설명 패널이 있는 경로와 없는 경로다.
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const snapshot = game.snapshot()!;
+  const base = buildView(snapshot, campaign);
+  const aiming = buildView(snapshot, campaign, { picked: base.hand[0]!.key });
+  assert.ok(aiming.foes.some(f => f.selectable), "고를 수 있는 적이 없다");
+
+  const restore = installDom();
+  const got: Record<string, { cls: string; text: string; isFirstPick: boolean }> = {};
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    // onToggleGuide 가 있으면 layout 경로, 없으면 root 경로다.
+    for (const [name, extra] of [["패널 있음", {}], ["패널 없음", { onToggleGuide: undefined }]] as
+      [string, Record<string, unknown>][]) {
+      for (const [state, view] of [["선택 중", aiming], ["선택 전", base]] as
+        [string, typeof base][]) {
+        const host = makeNode("div");
+        const back = paint(host as never, view as never,
+          { ...handlers, ...extra } as never, false, undefined, new Set()) as unknown as StubNode;
+        const first = host.querySelector(".unit--selectable .unit-pick");
+        got[name + " / " + state] = { cls: back.className, text: textOf(back).slice(0, 10),
+          isFirstPick: first !== null && back === first };
+      }
+    }
+  } finally { restore(); }
+
+  for (const where of ["패널 있음", "패널 없음"]) {
+    const aim = got[where + " / 선택 중"]!;
+    assert.ok(aim.isFirstPick,
+      `${where}: 초점이 첫 적 버튼이 아니다 — ${aim.cls} "${aim.text}"`);
+    assert.equal(aim.cls, "unit-pick", where + ": 반환된 것이 버튼이 아니다");
+    // 고르는 중이 아니면 제목으로 간다 (화면 전환을 읽어 주는 자리).
+    const idle = got[where + " / 선택 전"]!;
+    assert.equal(idle.cls, "screen-title",
+      `${where}: 고르지도 않았는데 초점이 ${idle.cls} 로 간다`);
+  }
+});
+
+test("주 버튼의 상세는 제 글자색을 물려받는다", () => {
+  // `.btn-detail` 에 `--ink-dim` 을 주면 주 버튼(`--rust-dim` 바탕, 흰 글자)의 상세가
+  // 흰색 상속을 덮어써 2.14:1(어두운)·1.09:1(밝은) 로 무너진다 (reviews/0083 F-9).
+  // 그 복구 규칙을 **지워도 97/97 이 통과했다** (reviews/0085 F-9) — 규칙 자체를 묶는다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const rule = cssBlocksOf(css, ".btn--primary .btn-detail");
+  assert.ok(rule.length > 0,
+    "주 버튼 상세의 색 복구 규칙이 없다 — 흐린 색이 흰 글자를 덮어쓴다");
+  assert.match(rule, /color:\s*inherit/,
+    "주 버튼 상세가 제 글자색을 물려받지 않는다: " + rule);
+
+  // 주 버튼이 흰 글자를 쓴다는 전제도 함께 묶는다. 바뀌면 위 inherit 의 뜻이 달라진다.
+  const primary = cssBlocksOf(css, ".btn--primary");
+  assert.match(primary, /color:\s*#fff/, "주 버튼이 흰 글자가 아니다");
+  assert.match(primary, /background:\s*var\(--rust-dim\)/, "주 버튼 바탕이 --rust-dim 이 아니다");
+
+  // 흰색 / --rust-dim 대비가 AA 를 넘는지 **계산**한다 (어두운·밝은 테마 모두).
+  const hex = (h: string) => {
+    const s = h.replace("#", "");
+    const n = s.length === 3 ? s.split("").map(c => c + c).join("") : s;
+    return [0, 2, 4].map(i => parseInt(n.slice(i, i + 2), 16));
+  };
+  const lum = (rgb: number[]) => {
+    const [r, g, b] = rgb.map(v => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (a: string, b: string) => {
+    const [x, y] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p);
+    return (x! + 0.05) / (y! + 0.05);
+  };
+  const rootAt = css.indexOf(":root {");
+  const dark = css.slice(rootAt, css.indexOf("}", rootAt));
+  const lightAt = css.indexOf("@media (prefers-color-scheme: light)");
+  const light = css.slice(lightAt, css.indexOf("}", css.indexOf("}", lightAt) + 1));
+  for (const [theme, block] of [["어두운", dark], ["밝은", light]] as [string, string][]) {
+    const m = /--rust-dim:\s*(#[0-9a-fA-F]{3,8})/.exec(block);
+    assert.ok(m !== null, theme + " 테마에 --rust-dim 이 없다");
+    const got = ratio("#ffffff", m[1]!);
+    assert.ok(got >= 4.5,
+      `${theme} 테마에서 주 버튼 글자가 ${got.toFixed(2)}:1 — AA(4.5:1) 미만`);
+  }
+});
+
+test("수치 강조가 두 테마 모두에서 대비를 지킨다", () => {
+  // §6.3 "충분한 대비". **부모의 `opacity` 가 강조까지 투과시킨다** — 자식은 그룹 투명도를
+  // 되돌릴 수 없으므로 강조만 예외로 둘 수 없다. 실측으로 밝은 테마의 수치 강조가
+  // 5.37:1 에서 3.96:1 로 떨어져 AA(4.5:1) 아래로 내려가 있었다 (reviews/0082).
+  const css = readFileSync("styles/base.css", "utf8");
+  const detail = cssBlocksOf(css, ".btn-detail");
+  assert.ok(detail.length > 0, ".btn-detail 규칙이 없다");
+  assert.ok(!/opacity:/.test(detail),
+    "상세가 아직 opacity 로 흐려진다 — 안의 수치 강조까지 바탕과 섞인다");
+  const guide = cssBlocksOf(css, ".guide-text");
+  assert.ok(!/opacity:/.test(guide), "카드 설명이 opacity 로 흐려진다");
+
+  // 토큰 값으로 실제 대비를 계산한다. 선언을 바꾸면 여기서 걸린다.
+  const hex = (h: string) => {
+    const s = h.replace("#", "");
+    const n = s.length === 3 ? s.split("").map(c => c + c).join("") : s;
+    return [0, 2, 4].map(i => parseInt(n.slice(i, i + 2), 16));
+  };
+  const lum = (rgb: number[]) => {
+    const [r, g, b] = rgb.map(v => {
+      const s = v / 255;
+      return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
+    });
+    return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+  };
+  const ratio = (a: string, b: string) => {
+    const [x, y] = [lum(hex(a)), lum(hex(b))].sort((p, q) => q - p);
+    return (x! + 0.05) / (y! + 0.05);
+  };
+  /** 그 블록 안에서 토큰 하나를 읽는다. */
+  const tokenIn = (block: string, name: string) => {
+    const m = new RegExp("--" + name + ":\\s*(#[0-9a-fA-F]{3,8})").exec(block);
+    assert.ok(m !== null, "토큰을 찾지 못했다: --" + name);
+    return m![1]!;
+  };
+  const rootAt = css.indexOf(":root {");
+  const dark = css.slice(rootAt, css.indexOf("}", rootAt));
+  const lightAt = css.indexOf("@media (prefers-color-scheme: light)");
+  const light = css.slice(lightAt, css.indexOf("}", css.indexOf("}", lightAt) + 1));
+  for (const [theme, block] of [["어두운", dark], ["밝은", light]] as [string, string][]) {
+    for (const bg of ["panel", "base"]) {
+      const got = ratio(tokenIn(block, "warn"), tokenIn(block, bg));
+      assert.ok(got >= 4.5,
+        `${theme} 테마에서 수치 강조가 --${bg} 위에서 ${got.toFixed(2)}:1 — AA(4.5:1) 미만`);
+    }
+    const plain = ratio(tokenIn(block, "ink-dim"), tokenIn(block, "panel"));
+    assert.ok(plain >= 4.5,
+      `${theme} 테마에서 상세 평문이 ${plain.toFixed(2)}:1 — AA(4.5:1) 미만`);
+  }
+});
+
+test("확인 상자의 글자 크기와 간격이 고정돼 있다", () => {
+  // 오너 10차 판정: "카드를 덱에 넣습니다 문구는 폰트를 좀 더 키워주시고".
+  // 값이 없어도 `modal` 시험은 통과했다 (reviews/0081 F-8).
+  const css = readFileSync("styles/base.css", "utf8");
+  const title = cssBlocksOf(css, ".modal-title");
+  assert.ok(title.length > 0, ".modal-title 규칙이 없다");
+  const size = /font-size:\s*([0-9.]+)rem/.exec(title);
+  assert.ok(size !== null, "확인 상자 제목에 글자 크기가 없다");
+  assert.ok(Number(size[1]) >= 1.2,
+    `확인 상자 제목이 본문과 구별되지 않는다: ${size[1]}rem`);
+  const body = cssBlocksOf(css, ".modal-body");
+  assert.ok(body.length > 0, ".modal-body 규칙이 없다");
+  assert.ok(body.includes("margin"), "본문 줄 간격이 정해지지 않았다");
+  // 강조 조각은 색과 굵기를 함께 가진다.
+  const markRule = cssBlocksOf(css, ".modal-mark");
+  assert.ok(markRule.includes("color:") && /font-weight:\s*700/.test(markRule),
+    "확인 상자의 강조가 눈에 띄지 않는다");
+});
+
 test("전력이 모자란 카드는 문구 없이 흐림과 비활성으로만 말한다", async () => {
   // **낼 수 없는 카드가 실제로 그려지는 상태를 만들어야 한다.** 턴 1 은 전력이 가득이라
   // 손패가 전부 playable 이고, 그 상태로는 이 시험이 아무것도 보지 않는다(실제로 그랬다).
@@ -574,27 +1302,382 @@ test("종료 화면의 안내는 버튼보다 위에 있다", async () => {
   assert.equal(textOf(again), "다시하기", "버튼 이름이 다시하기가 아니다");
 });
 
-test("보상 카드는 넣기 전에 한 번 묻는다", () => {
-  // 덱에 영구히 들어가는데 되돌릴 수 없다 (오너 8차 판정).
+test("확인·취소·확정이 실제로 보내는 횟수와 내용", () => {
+  // **소스 문자열 검사로는 부족하다** (reviews/0085 F-8). 콜백 소속도 실행 순서도
+  // 보장하지 못해서 "확정 콜백 밖에서 보낸다" · "취소인데 보낸다" 가 살아남았다.
+  // 이제 계획(`Step`)이 데이터이고 `runStep` 이 그것을 수행하므로 **대역 IO 로 실제
+  // 실행해** 전송 횟수와 payload 를 센다.
+
+  /** 세 가지 상자 반응: 띄울 수 없음 · 취소 · 확정. */
+  const modes = ["없음", "취소", "확정"] as const;
+  /** 그 계획을 각 반응으로 실행하고 전송된 명령을 모은다. */
+  const runAll = (step: ReturnType<typeof planAct>) => {
+    const out: Record<string, { sent: unknown[]; asked: number; picked: unknown[] }> = {};
+    for (const mode of modes) {
+      const sent: unknown[] = [];
+      const picked: unknown[] = [];
+      let asked = 0;
+      runStep(step, {
+        send: move => { sent.push(move); },
+        ask: (_choice, confirm) => {
+          asked++;
+          // "없음" 은 상자를 띄울 자리가 없는 경우다 — 아무것도 부르지 않는다.
+          // "취소" 도 confirm 을 부르지 않는다.
+          if (mode === "확정") confirm();
+        },
+        pick: (card, notice) => { picked.push({ card, notice }); },
+      });
+      out[mode] = { sent, asked, picked };
+    }
+    return out;
+  };
+
+  const game = started(101);
+  let guard = 0;
+  const kinds = new Set<string>();
+  let forks = 0;
+  let rests = 0;
+  while (guard++ < 2000) {
+    const snapshot = game.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    const view = buildView(snapshot, campaign);
+
+    for (const action of view.actions) {
+      const step = planAct(action, snapshot, campaign);
+      kinds.add(action.move.type + ":" + step.kind);
+      const got = runAll(step);
+      if (step.kind === "send") {
+        // 확인이 필요 없는 수는 **반응과 무관하게 정확히 한 번** 보낸다.
+        for (const mode of modes) {
+          assert.deepEqual(got[mode]!.sent, [action.move],
+            `${action.key}: 확인 없는 수인데 ${mode} 에서 전송이 ${got[mode]!.sent.length}건`);
+          assert.equal(got[mode]!.asked, 0, action.key + ": 묻지 않아야 하는데 물었다");
+        }
+      } else if (step.kind === "ask") {
+        // 확인이 필요한 수는 **확정에서만** 한 번, 그 외에는 0 건이다.
+        assert.equal(got["없음"]!.sent.length, 0, action.key + ": 상자 없이 보냈다");
+        assert.equal(got["취소"]!.sent.length, 0, action.key + ": 취소인데 보냈다");
+        assert.deepEqual(got["확정"]!.sent, [action.move],
+          action.key + ": 확정에서 보낸 명령이 다르다");
+        for (const mode of modes) {
+          assert.equal(got[mode]!.asked, 1, action.key + ": 상자를 한 번 띄우지 않았다");
+        }
+        // 묻는 내용에 취소·확정 글자가 있고 취소가 기본이다.
+        assert.ok(step.choice.cancel.length > 0 && step.choice.confirm.length > 0,
+          action.key + ": 확인 상자의 버튼 이름이 비었다");
+      } else {
+        assert.fail(action.key + ": 하단 조작이 pick/none 으로 계획됐다");
+      }
+    }
+
+    if (snapshot.screen === "map" && view.actions.length > 1) forks++;
+    if (snapshot.screen === "rest") rests++;
+    if (!stepRun(game)) break;
+  }
+
+  // **도달 자체를 단언한다** — 안 거친 종류는 위 루프가 아무것도 보지 않는다
+  // (reviews/0085 F-8: 두 갈림길에서 모두 회수를 골라 rest_choose 를 못 봤다).
+  for (const want of ["reward_pick:ask", "reward_skip:ask", "relic_pick:ask", "relic_skip:ask",
+    "map_select:send", "map_select:ask", "end_turn:send"]) {
+    assert.ok(kinds.has(want), "이 라운드에서 " + want + " 를 한 번도 보지 못했다");
+  }
+  assert.ok(forks > 0, "갈림길을 만나지 못했다");
+
+  // 휴식은 **따로 들어가서** 본다. 위 걸음은 갈림길에서 늘 첫 경로를 고른다.
+  const rested = started(7);
+  let g2 = 0;
+  while (g2++ < 2000 && rested.snapshot()!.screen !== "rest") {
+    const snapshot = rested.snapshot()!;
+    if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
+    if (snapshot.screen === "map") {
+      const view = buildView(snapshot, campaign);
+      const rest = view.actions.find(a => /휴식/.test(a.label)) ?? view.actions[0]!;
+      if (!rested.dispatch({ ...rest.move, id: nextCommandId(rested) } as RunCommand)) break;
+      continue;
+    }
+    if (!stepRun(rested)) break;
+  }
+  assert.equal(rested.snapshot()!.screen, "rest", "휴식 화면에 들어가지 못했다 (rests=" + rests + ")");
+  const restView = buildView(rested.snapshot()!, campaign);
+  assert.ok(restView.actions.length >= 2, "휴식 선택지가 둘 미만이다");
+  let heals = 0;
+  let upgrades = 0;
+  for (const action of restView.actions) {
+    const step = planAct(action, rested.snapshot()!, campaign);
+    assert.equal(step.kind, "ask", action.key + ": 휴식 선택을 묻지 않는다");
+    const got = runAll(step);
+    assert.equal(got["취소"]!.sent.length, 0, action.key + ": 취소인데 보냈다");
+    assert.deepEqual(got["확정"]!.sent, [action.move], action.key + ": 확정 명령이 다르다");
+
+    // **무엇을 묻는지까지 본다** — 횟수만 세면 강화 분기가 회복 문구로 떨어져도
+    // 통과한다 (reviews/0085 F-8: 강화 분기를 지워도 97/97 이었다).
+    assert.ok(step.kind === "ask", "위에서 확인했다");
+    const said = step.choice.title + " " + step.choice.body.join(" ");
+    const move = action.move as { type: string; action?: string };
+    if (move.action === "upgrade") {
+      upgrades++;
+      const name = action.label.replace(/ ?강화$/, "");
+      assert.match(said, /강화/, action.key + ": 강화라고 말하지 않는다 — " + said);
+      assert.ok(said.includes(name),
+        action.key + ": 어느 카드를 강화하는지 말하지 않는다 (" + name + ") — " + said);
+      assert.ok(said.includes("한 장"), action.key + ": 몇 장인지 말하지 않는다 — " + said);
+      assert.ok(!/체력이 \d+에서/.test(said), action.key + ": 강화인데 회복 문구다 — " + said);
+    } else {
+      heals++;
+      assert.match(said, /체력/, action.key + ": 회복이라고 말하지 않는다 — " + said);
+      assert.ok(/회복됩니다|회복량은 0/.test(said),
+        action.key + ": 실제 회복 결과를 말하지 않는다 — " + said);
+      assert.ok(!said.includes("한 장"), action.key + ": 회복인데 강화 문구다 — " + said);
+    }
+  }
+  assert.ok(heals === 1, "휴식의 회복 선택지가 하나가 아니다: " + heals);
+  assert.ok(upgrades >= 1, "휴식의 강화 선택지를 보지 못했다");
+});
+
+test("배선이 전송 지점을 하나로 유지한다", () => {
+  // 제품 배선(`wire.ts`)의 동작은 위 시험이 **실행으로** 본다. 여기서는 구조만 본다 —
+  // 전송 지점이 하나이고, 핸들러가 계획을 수행하기만 하는지.
   const main = readFileSync("src/ui/main.ts", "utf8");
-  const at = main.indexOf("onAct:");
-  assert.ok(at >= 0, "onAct 를 찾지 못했다");
-  const body = main.slice(at, main.indexOf(NEWLINE + "  onPickCard:", at));
-  assert.ok(body.includes("reward_pick"), "보상 선택을 가로채지 않는다");
-  assert.ok(body.includes("선택하신 카드는"), "확인 문구가 없다");
-  assert.ok(body.includes("askModal"), "브라우저 confirm 을 쓰거나 모달이 없다");
-  // 취소가 기본이고 진행이 오른쪽이다 (오너 6차 판정과 같은 규칙).
-  const call = body.slice(body.indexOf("reward_pick"));
-  const cancelAt = call.indexOf("cancel: \"취소\"");
-  const confirmAt = call.indexOf("confirm: \"진행\"");
-  assert.ok(cancelAt >= 0 && confirmAt >= 0, "취소·진행 문구를 찾지 못했다");
-  assert.ok(cancelAt < confirmAt, "취소가 왼쪽이 아니다");
-  // **확인 전에 보내면 모달이 장식이 된다.** 분기 안의 첫 dispatch 가 confirm 보다
-  // 앞에 있으면 카드가 먼저 들어가 버린다 — reviews/0070 F-7 이 이 구멍을 재현했다.
-  const firstSend = call.indexOf("dispatch(");
-  assert.ok(firstSend >= 0, "분기 안에서 보내지 않는다");
-  assert.ok(firstSend > confirmAt,
-    "확인 전에 이미 보낸다 — 모달이 장식이 된다 (dispatch " + firstSend + " < confirm " + confirmAt + ")");
+  const wire = readFileSync("src/ui/wire.ts", "utf8");
+
+  // `ask` 는 확정 콜백에서만 `confirm` 을 부른다. 두 콜백 모두 닫기 함수를 비운다.
+  const askFn = bodyOf(wire, "export function ask(");
+  const closes = [...askFn.matchAll(/setCloser\(undefined\)/g)].map(m => m.index!);
+  assert.equal(closes.length, 2, "뒷정리가 두 콜백 모두에 있지 않다 (" + closes.length + ")");
+  const confirms = [...askFn.matchAll(/confirm\(\)/g)].map(m => m.index!);
+  assert.equal(confirms.length, 1, "ask 가 confirm 을 " + confirms.length + "번 부른다");
+  assert.ok(confirms[0]! > closes[1]!, "confirm 이 확정 콜백 안에 있지 않다");
+  const nullAt = askFn.indexOf("host === null");
+  assert.ok(nullAt >= 0 && nullAt < closes[0]!, "host 없음 분기가 상자보다 뒤에 있다");
+
+  // `makeIo` 의 전송 지점은 하나다.
+  const io = bodyOf(wire, "export function makeIo(");
+  assert.equal([...io.matchAll(/wire\.send\(/g)].length, 1, "전송 지점이 하나가 아니다");
+
+  // 핸들러는 계획을 수행하기만 한다 — 직접 보내지 않는다.
+  for (const name of ["  onAct: action => {", "  onPickCard: key => {", "  onPickTarget: key => {"]) {
+    const body = bodyOf(main, name);
+    assert.ok(body.length < 220, name.trim() + " 가 커졌다 — 판단이 되돌아왔다: " + body.length);
+    assert.ok(body.includes("runStep("), name.trim() + " 가 계획을 쓰지 않는다");
+    assert.ok(!body.includes("dispatch("), name.trim() + " 가 직접 보낸다");
+  }
+  // 전송은 wire 한 곳에서만 엔진에 닿는다.
+  const bridge = bodyOf(main, "const wire = {");
+  assert.equal([...bridge.matchAll(/dispatch\(/g)].length, 1, "wire 의 전송 지점이 하나가 아니다");
+});
+
+test("카드 선택부터 모달 응답까지, 제품 배선으로", async () => {
+  // **제품의 `makeIo`·`ask` 를 그대로 쓴다** (reviews/0089 F-8). 전에는 같은 모양의 대역을
+  // 새로 써서 `confirm` 을 빈 함수로 바꾸거나 확정 콜백 밖으로 옮겨도 통과했다.
+  // 배선만 `wire.ts` 로 떼어 두었으므로 여기서 **진짜 구현**에 기록용 wire 를 물린다.
+  //
+  // 또 **직접 사용도 카드 선택(`planPickCard`)에서 시작한다.** 적이 하나면 모든 카드에
+  // `play:` 가 있어 `needsTarget` 이 undefined 가 되고, 그러면 선택·해제 단언이
+  // **0회** 돈다 — 실제로 그랬다. 적 둘인 구역에서 한다.
+  const game = started(101);
+  let guard = 0;
+  // 적이 둘인 전투까지 간다 (N2). 그래야 대상 지정 단계가 생긴다.
+  while (guard++ < 2000) {
+    const snap = game.snapshot()!;
+    if (snap.screen === "victory" || snap.screen === "defeat") break;
+    if (snap.screen === "battle" && (snap.battle?.enemies.filter(e => e.hp > 0).length ?? 0) > 1) break;
+    if (!stepRun(game)) break;
+  }
+  const live = game.snapshot()!;
+  const alive = live.battle?.enemies.filter(e => e.hp > 0) ?? [];
+  assert.ok(alive.length > 1, "적이 둘인 전투를 만들지 못했다: " + alive.length);
+
+  const healCard = campaign.cards.find(c =>
+    c.effects.some(e => e.kind === "heal") && !c.effects.some(e => e.kind !== "heal"));
+  assert.ok(healCard !== undefined, "순수 회복 카드가 없다");
+  const amount = healCard.effects.reduce((s, e) => s + (e.kind === "heal" ? e.amount : 0), 0);
+
+  /**
+   * 체력을 바꾸고 **손패에** 카드를 넣은 사본.
+   * `self` 회복 카드는 직접 사용 경로(적이 둘이어도 `play:` 가 생긴다)에 쓰고,
+   * `chosen` 공격 카드는 대상 지정 경로에 쓴다.
+   */
+  const withHand = (hp: number, card: string, id: string) => {
+    const copy = structuredClone(live) as unknown as {
+      hp: number;
+      battle: { deck: { id: string; card: string }[]; zones: { hand: string[] } };
+    };
+    copy.hp = hp;
+    copy.battle.deck = [...copy.battle.deck, { id, card }];
+    copy.battle.zones.hand = [...copy.battle.zones.hand, id];
+    return copy as unknown as typeof live;
+  };
+  const aimCard = campaign.cards.find(c => c.target === "chosen" && c.cost === 0)
+    ?? campaign.cards.find(c => c.target === "chosen")!;
+
+  const restore = installDom();
+  const seen: string[] = [];
+  try {
+    const { makeIo } = await import("../../src/ui/wire.ts");
+
+    /** 제품 배선에 물릴 기록용 wire. `answer` 가 상자를 어떻게 닫을지 정한다. */
+    const makeWire = (answer: "없음" | "취소" | "Escape" | "확정", trace: unknown[]) => {
+      const host = makeNode("div");
+      host.append(makeNode("div"));  // 뒤쪽에 가려질 내용
+      let closer: (() => void) | undefined;
+      return {
+        wire: {
+          host: () => (answer === "없음" ? null : host),
+          send: (move: unknown) => { trace.push({ send: move }); },
+          render: () => { trace.push({ render: true }); },
+          setPicked: (card: string | undefined) => { trace.push({ picked: card ?? null }); },
+          setCloser: (close: (() => void) | undefined) => { closer = close; },
+          notify: (_host: unknown, message: string) => { trace.push({ notify: message }); },
+        },
+        /** 상자가 떠 있으면 `answer` 대로 닫는다. */
+        respond: () => {
+          const veil = host.querySelector(".veil");
+          if (veil === null) return false;
+          const buttons = veil.querySelectorAll(".btn");
+          assert.equal(buttons.length, 2, "상자에 버튼이 둘이 아니다");
+          if (answer === "취소") buttons[0]!.listeners["click"]!.forEach(f => f());
+          else if (answer === "확정") buttons[1]!.listeners["click"]!.forEach(f => f());
+          else {
+            const keys = (globalThis as unknown as
+              { document: { listeners: Record<string, ((e: unknown) => void)[]> } })
+              .document.listeners["keydown"] ?? [];
+            for (const fn of keys) fn({ key: "Escape", preventDefault: () => { /* 대역 */ } });
+          }
+          assert.equal(host.querySelectorAll(".veil").length, 0, answer + ": 상자가 닫히지 않았다");
+          assert.equal(host.children.filter(c => c.getAttribute("aria-hidden") === "true").length, 0,
+            answer + ": 뒤쪽이 inert 로 남았다");
+          assert.equal(closer, undefined, answer + ": 닫은 뒤에도 닫기 함수가 남았다");
+          return true;
+        },
+        opened: () => host.querySelectorAll(".veil").length > 0,
+      };
+    };
+
+    /** 계획을 **제품 io** 로 수행하고 기록을 돌려준다. */
+    const run = (step: unknown, answer: "없음" | "취소" | "Escape" | "확정") => {
+      const trace: unknown[] = [];
+      const rig = makeWire(answer, trace);
+      runStep(step as never, makeIo(rig.wire as never));
+      const asked = rig.opened() || answer === "없음";
+      rig.respond();
+      return { trace, sends: trace.filter(t => "send" in (t as object)), asked };
+    };
+
+    const max = campaign.maxHp;
+    for (const [label, hp, over] of [["초과 0", max - amount, 0], ["초과 1", max - amount + 1, 1],
+      ["초과 전량", max, amount]] as [string, number, number][]) {
+      // **직접 경로도 카드 선택에서 시작한다.**
+      const selfSnap = withHand(hp, healCard.id, "probe");
+      const directStep = planPickCard("probe", undefined, selfSnap, campaign);
+      assert.equal((directStep as { kind: string }).kind, over === 0 ? "send" : "ask",
+        label + ": 직접 사용 계획이 예상과 다르다 — " + (directStep as { kind: string }).kind);
+      // 대상 지정 경로: 카드를 고르면 pick, 그 뒤 적을 고르면 play 다.
+      const aimSnap = withHand(hp, aimCard.id, "aim");
+      const pickStep = planPickCard("aim", undefined, aimSnap, campaign);
+      assert.equal((pickStep as { kind: string }).kind, "pick",
+        label + ": 대상 지정이 필요한 카드가 pick 으로 계획되지 않았다");
+      const aimStep = planPickTarget(alive[0]!.id, "aim", aimSnap, campaign);
+
+      for (const [path, step, move] of [
+        ["직접", directStep, { type: "play_card", card: "probe", target: "self" }],
+        ["대상", aimStep, { type: "play_card", card: "aim", target: alive[0]!.id }],
+      ] as [string, unknown, unknown][]) {
+        for (const answer of ["없음", "취소", "Escape", "확정"] as const) {
+          const key = `${label}/${path}/${answer}`;
+          seen.push(key);
+          const got = run(step, answer);
+          const asks = got.trace.filter(t => "send" in (t as object)).length;
+          void asks;
+          // 대상 경로의 초과는 **그 카드**에 달렸다 — 공격 카드는 회복이 없으므로 늘 즉시다.
+          const overHere = path === "직접" ? over : 0;
+          if (overHere === 0) {
+            assert.deepEqual(got.sends, [{ send: move }], key + ": 확인 없이 한 번 보내지 않았다");
+          } else if (answer === "확정") {
+            assert.deepEqual(got.sends, [{ send: move }], key + ": 확정 전송이 다르다");
+          } else {
+            assert.deepEqual(got.sends, [], key + ": 확정이 아닌데 보냈다");
+          }
+        }
+      }
+
+      // **선택과 해제는 무조건 돈다.**
+      const pick = run(pickStep, "확정");
+      assert.deepEqual(pick.trace,
+        [{ picked: "aim" }, { render: true }, { notify: "카드를 적용할 적을 고르세요." }],
+        label + ": 카드를 고르면 기억 → 다시 그리기 → 알림 순서여야 한다");
+      const off = run(planPickCard("aim", "aim", aimSnap, campaign), "확정");
+      assert.deepEqual(off.trace, [{ picked: null }, { render: true }],
+        label + ": 같은 카드를 다시 누르면 해제되고 알림은 없어야 한다");
+      // 자리가 없으면 알림만 빠지고 해제·그리기는 그대로다.
+      const quiet = run(pickStep, "없음");
+      assert.deepEqual(quiet.trace, [{ picked: "aim" }, { render: true }],
+        label + ": 알림 자리가 없을 때 다른 것까지 빠졌다");
+    }
+
+    // 고른 카드가 없는데 적을 누르면 **아무 일도 없다.**
+    assert.deepEqual(run(planPickTarget(alive[0]!.id, undefined, live, campaign), "확정").trace, [],
+      "고른 카드가 없는데 무언가 했다");
+  } finally { restore(); }
+
+  assert.equal(seen.length, 24, "24가지 조합을 돌지 않았다: " + seen.length);
+});
+
+test("카드 사용은 초과를 확인한 뒤에만 보낸다", () => {
+  // 직접 사용과 대상 지정 뒤 사용이 **같은 계획 함수**를 지난다 (reviews/0081 F-5).
+  // 0083 의 `over <= 0` → `over >= 0` 변조가 88/88 을 통과한 자리다 (reviews/0085 F-8) —
+  // 조건을 뒤집으면 "안 넘치는데 묻는다" 가 되므로 **양쪽 다** 단언한다.
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const live = game.snapshot()!;
+  const healCard = campaign.cards.find(c =>
+    c.effects.some(e => e.kind === "heal") && !c.effects.some(e => e.kind !== "heal"));
+  assert.ok(healCard !== undefined, "순수 회복 카드가 없다");
+  const basic = healCard.effects.reduce((s, e) => s + (e.kind === "heal" ? e.amount : 0), 0);
+  const upped = healCard.upgraded.reduce((s, e) => s + (e.kind === "heal" ? e.amount : 0), 0);
+  assert.ok(upped > basic, "강화 회복량이 더 크지 않아 강화 여부를 구별할 수 없다");
+
+  const withHp = (hp: number, upgraded: boolean) => {
+    const copy = structuredClone(live) as unknown as
+      { hp: number; battle: { deck: { id: string; card: string; upgraded?: boolean }[] } };
+    copy.hp = hp;
+    copy.battle.deck = [...copy.battle.deck,
+      { id: "probe", card: healCard.id, ...(upgraded ? { upgraded: true } : {}) }];
+    return copy as unknown as typeof live;
+  };
+  const exercise = (snapshot: typeof live) => {
+    const move = { type: "play_card", card: "probe", target: "self" } as const;
+    const step = planPlay("probe", move as never, snapshot, campaign);
+    const sent: unknown[] = [];
+    let asked = 0;
+    runStep(step, { send: m => { sent.push(m); }, ask: (_c, ok) => { asked++; ok(); },
+      pick: () => { /* 안 쓴다 */ } });
+    const cancelled: unknown[] = [];
+    runStep(step, { send: m => { cancelled.push(m); }, ask: () => { /* 취소 */ },
+      pick: () => { /* 안 쓴다 */ } });
+    return { kind: step.kind, asked, sent, cancelled };
+  };
+
+  const max = campaign.maxHp;
+  // 안 넘치면 **묻지 않고** 바로 보낸다.
+  for (const hp of [max - basic - 5, max - basic]) {
+    const got = exercise(withHp(hp, false));
+    assert.equal(got.kind, "send", `체력 ${hp}: 넘치지 않는데 묻는다`);
+    assert.equal(got.asked, 0, `체력 ${hp}: 묻지 않아야 한다`);
+    assert.equal(got.sent.length, 1, `체력 ${hp}: 한 번 보내지 않았다`);
+    assert.equal(got.cancelled.length, 1, `체력 ${hp}: 확인이 없으므로 취소와 무관해야 한다`);
+  }
+  // 넘치면 **묻고, 확정에서만** 보낸다.
+  for (const hp of [max - basic + 1, max]) {
+    const got = exercise(withHp(hp, false));
+    assert.equal(got.kind, "ask", `체력 ${hp}: 넘치는데 묻지 않는다`);
+    assert.equal(got.asked, 1, `체력 ${hp}: 상자를 한 번 띄우지 않았다`);
+    assert.equal(got.sent.length, 1, `체력 ${hp}: 확정에서 한 번 보내지 않았다`);
+    assert.equal(got.cancelled.length, 0, `체력 ${hp}: 취소인데 보냈다`);
+  }
+  // **강화 여부를 본다** — 늘 기본 효과를 쓰면 여기서 갈린다 (reviews/0085 F-8).
+  const between = max - basic;  // 기본은 딱 맞고 강화는 넘친다
+  assert.equal(exercise(withHp(between, false)).kind, "send", "기본본이 넘친다고 본다");
+  assert.equal(exercise(withHp(between, true)).kind, "ask", "강화본의 초과를 보지 못한다");
 });
 
 test("이어서 할 게임이 없으면 말없이 새 판을 시작하지 않는다", () => {

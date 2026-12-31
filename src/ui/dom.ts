@@ -7,7 +7,8 @@
  */
 
 import { listedActions } from "./model.ts";
-import type { Action, Combatant, Guide, Meter, Term, View } from "./model.ts";
+import type { Action, Choice, Combatant, DetailLine, Guide, Meter, Term, View } from "./model.ts";
+export type { Choice };
 
 export function el<K extends keyof HTMLElementTagNameMap>(
   tag: K, className?: string, text?: string,
@@ -39,16 +40,9 @@ function meterList(meters: readonly Meter[]): HTMLElement {
  * 모달이 화면을 막고 보조기기 흐름을 끊는다 (reviews/0034 에서 같은 판단을 했다).
  *
  * 포커스를 상자 안에 가두고 Escape 로 취소한다. 취소가 기본이다.
+ *
+ * **무엇을 물을지는 `model.ts` 가 정한다** — 여기서는 그리기만 한다.
  */
-export type Choice = {
-  readonly title: string;
-  /** 본문. **한 줄이 한 항목**이다 — 줄바꿈은 배열로 표현한다 (오너 9차 판정). */
-  readonly body: readonly string[];
-  /** 본문에서 **강조할 조각**. 그 글자만 굵게·다른 색으로 그린다. 카드 이름 같은 것. */
-  readonly mark?: string;
-  readonly cancel: string;
-  readonly confirm: string;
-};
 
 export function askModal(host: HTMLElement, choice: Choice,
                          onCancel: () => void, onConfirm: () => void): () => void {
@@ -142,6 +136,30 @@ export function askModal(host: HTMLElement, choice: Choice,
   return () => close(() => { /* 조용히 닫는다 — 취소도 확정도 아니다 */ });
 }
 
+/** 알림이 떠 있는 시간. 오너가 저장 표시에 고른 4초와 같게 둔다 (reviews/0081 F-3). */
+export const TOAST_MS = 4000;
+
+/**
+ * 잠깐 떴다 사라지는 알림 (오너 10차 판정 — 대상 선택 안내).
+ *
+ * 화면을 막지 않고, 포커스를 빼앗지 않으며, 수를 두면 다시 그려지면서 사라진다.
+ * **같은 알림을 겹쳐 띄우지 않는다.**
+ *
+ * 보조기기에는 `#live` 하나로만 알린다 — 여기에 `role="status"` 를 또 붙이면
+ * 살아 있는 영역이 둘이 되어 같은 말이 두 번 읽히거나 교체 시점에 따라 하나도 안 읽힌다
+ * (reviews/0081 F-3). 그래서 이것은 **눈으로만 보는 사본**이고 aria-hidden 이다.
+ * 사라져도 남아야 하는 안내는 머리글 줄에 따로 있다.
+ */
+export function toast(host: HTMLElement, message: string): void {
+  const existing = host.querySelector(".toast");
+  if (existing !== null && existing.textContent === message) return;
+  existing?.remove();
+  const note = el("p", "toast", message);
+  note.setAttribute("aria-hidden", "true");
+  host.append(note);
+  setTimeout(() => { note.remove(); }, TOAST_MS);
+}
+
 /** 아래를 가리키는 화살표. 열리면 위를 보도록 CSS 가 돌린다. 장식이라 보조기기에서 숨긴다. */
 function chevron(): HTMLElement {
   const mark = el("span", "chev");
@@ -181,6 +199,9 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
     // 상자마다 자기 영역만 가진다. 바깥에는 스크롤이 없다 (오너 6차 판정).
     const box = el("details", "guide");
     box.setAttribute("aria-label", guide.title);
+    // **어느 묶음인지 표시한다.** CSS 가 `:nth-child` 로 첫째·둘째를 가르면 상자가 셋이
+    // 되거나 순서가 바뀌는 순간 조용히 엉뚱한 상자에 걸린다 (reviews/0081 F-7).
+    box.dataset["guide"] = guide.key;
     box.open = open.has(guide.key);
     const head = el("summary", "guide-head");
     head.append(el("span", "guide-title", guide.title));
@@ -201,7 +222,10 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
       label.append(word);
       label.append(chevron());
       row.append(label);
-      row.append(el("p", "guide-text", item.text));
+      // 카드는 효과 줄로, 용어는 평문 문단으로. 같은 `detailBox` 를 쓴다.
+      row.append(item.lines !== undefined && item.lines.length > 0
+        ? detailBox("p", "guide-text", item.lines)
+        : el("p", "guide-text", item.text));
       row.addEventListener("toggle", () => {
         onToggle(itemKey, row.open);
         if (row.open) revealIn(body, row);
@@ -217,11 +241,21 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
 
 function combatantCard(unit: Combatant, onPick?: (key: string) => void): HTMLElement {
   const host = el("div", "unit" + (unit.selectable ? " unit--selectable" : "") + (unit.isYou === true ? " unit--you" : ""));
-  const name = el("p", "unit-name", unit.name);
+  const pickable = unit.selectable && onPick !== undefined;
+  const name = el("p", "unit-name");
+  // 고를 수 있을 때 **이름 자체가 네이티브 버튼**이다 (reviews/0081 F-1).
+  // `div` 에 `role="button"` 을 씌우면 카드 안의 체력·상태·예고가 전부 버튼 이름으로
+  // 합쳐져 따로 읽을 수 없고, §6.3 의 semantic button 요구도 어긴다.
+  // 버튼은 이름만 들고, 나머지는 `aria-describedby` 로 **설명**에 붙인다.
+  // 누를 수 있는 넓이는 CSS 가 `.unit-pick::after { inset: 0 }` 로 카드 전체까지 넓힌다.
+  const label = pickable ? el("button", "unit-pick", unit.name) : el("span", "unit-label", unit.name);
+  if (pickable) (label as HTMLButtonElement).type = "button";
+  name.append(label);
   // 오너가 첫 판에서 누가 자기인지 몰랐다. 이름 옆에 바로 표시한다.
   if (unit.isYou === true) name.append(el("span", "unit-you", "나"));
   host.append(name);
-  host.append(el("p", "unit-hp", unit.hp));
+  const facts = el("p", "unit-hp", unit.hp);
+  host.append(facts);
 
   const bar = el("div", "bar");
   const fill = el("div", "bar-fill");
@@ -232,8 +266,24 @@ function combatantCard(unit: Combatant, onPick?: (key: string) => void): HTMLEle
   bar.setAttribute("aria-hidden", "true");
   host.append(bar);
 
-  if (unit.barrier > 0) host.append(el("p", "unit-barrier", `방벽 ${unit.barrier}`));
-  if (unit.statuses.length > 0) host.append(meterList(unit.statuses));
+  const described: HTMLElement[] = [facts];
+  if (unit.barrier > 0) {
+    const barrier = el("p", "unit-barrier", `방벽 ${unit.barrier}`);
+    host.append(barrier);
+    described.push(barrier);
+  }
+  // **상태 줄은 한 줄 자리를 늘 비워 둔다** (reviews/0081 F-6).
+  // 누출이 붙는 순간 줄이 생기면 그 아래 손패가 통째로 밀려서, 누르려던 카드가
+  // 손가락 밑에서 움직인다. 빈 자리는 장식이므로 보조기기에서 숨긴다.
+  if (unit.statuses.length > 0) {
+    const meters = meterList(unit.statuses);
+    host.append(meters);
+    described.push(meters);
+  } else {
+    const slot = el("div", "meters meters--empty");
+    slot.setAttribute("aria-hidden", "true");
+    host.append(slot);
+  }
   if (unit.intent !== undefined) {
     // "다음 동작: 후려치기(나에게 피해 7)" — 무엇이 **다음에** 올지가 먼저 읽혀야 한다.
     const intent = el("p", "unit-intent");
@@ -243,36 +293,89 @@ function combatantCard(unit: Combatant, onPick?: (key: string) => void): HTMLEle
       intent.append(document.createTextNode("(" + unit.intent.detail + ")"));
     }
     host.append(intent);
+    described.push(intent);
   }
 
-  if (unit.selectable && onPick !== undefined) {
-    // 보이는 글자가 접근성 이름에 그대로 들어가야 한다 — aria-label 로 갈아치우지 않는다.
-    const pick = el("button", "btn btn--target", `이 대상: ${unit.name}`);
-    pick.type = "button";
-    pick.dataset["target"] = unit.key;
-    pick.addEventListener("click", () => onPick(unit.key));
-    host.append(pick);
+  if (pickable && onPick !== undefined) {
+    // 누를 곳은 버튼 하나뿐이다. 카드 전체가 누름 영역이 되는 것은 CSS 가 맡고,
+    // 포커스 윤곽도 카드 테두리에 그려진다. 수동 keydown 은 필요 없다 —
+    // 네이티브 `<button>` 이 Enter·Space 와 터치를 알아서 처리한다.
+    const ids: string[] = [];
+    for (const [i, node] of described.entries()) {
+      const id = `unit-${unit.key}-d${i}`;
+      node.id = id;
+      ids.push(id);
+    }
+    label.setAttribute("aria-describedby", ids.join(" "));
+    host.dataset["target"] = unit.key;
+    label.addEventListener("click", () => onPick(unit.key));
   }
   return host;
 }
 
 /**
- * 손패 격자의 **열 수**. 3장 이하는 한 줄, 그보다 많으면 `ceil(n/2)` 다 (오너 9차 판정).
- * 4→2, 5→3, 6→3, 7→4, 8→4 … 가 되어 줄이 고르게 나뉘고 **마지막 한 장이 혼자 늘어나지 않는다.**
- * 다섯 열을 넘기면 카드가 너무 좁아지므로 거기서 묶는다.
+ * 손패 격자의 치수. `cols` 는 **칸 수**이지 카드 수가 아니다 — 아랫줄이 짧을 때
+ * 좌우를 꽉 채우려고 두 줄의 최소공배수만큼 칸을 쪼개기 때문이다(아래 `handGrid`).
+ * **줄은 늘 한 줄 아니면 두 줄이다.** 상한은 없다 (reviews/0081 F-6: 전에 여기
+ * "다섯 열에서 묶는다"고 적어 두었으나 그런 코드는 없었다).
  */
-export function handColumns(count: number): number {
-  if (count <= 0) return 1;
-  if (count <= 3) return count;
-  return Math.min(5, Math.ceil(count / 2));
+export type HandGrid = { cols: number; top: number; topSpan: number; bottomSpan: number };
+
+/**
+ * `@container` 규칙이 덮는 **줄당 최대 장수**. 이보다 긴 줄은 폭 판정 없이 한 열로 간다.
+ * styles/base.css 의 `.hand[data-row="…"]` 규칙 수와 **같아야 한다** — 시험이 대조한다.
+ */
+export const MAX_ROW = 8;
+
+/** 최소공배수. 두 줄의 칸 수를 **같은 폭으로** 맞추기 위해 쓴다. */
+function lcm(a: number, b: number): number {
+  let x = a;
+  let y = b;
+  while (y !== 0) { const t = y; y = x % y; x = t; }
+  return (a * b) / x;
+}
+
+/**
+ * 손패 격자. **아랫줄이 짧아도 좌우를 꽉 채운다** (오너 10차 판정).
+ *
+ * 3장 이하는 한 줄이다. 그보다 많으면 윗줄 `ceil(n/2)`, 아랫줄이 나머지다:
+ * 4→2+2, 5→3+2, 6→3+3, 7→4+3. 두 줄의 장수가 다르면 그냥 두었을 때
+ * **오른쪽 아래가 빈다** — 그래서 두 줄의 최소공배수만큼 칸을 쪼개고 카드가 여러 칸을 먹는다.
+ * 5장이면 6칸을 만들어 윗줄은 2칸씩, 아랫줄은 3칸씩. 7장이면 12칸에 3칸·4칸이다.
+ */
+export function handGrid(count: number): HandGrid {
+  if (count <= 0) return { cols: 1, top: 0, topSpan: 1, bottomSpan: 1 };
+  if (count <= 3) return { cols: count, top: count, topSpan: 1, bottomSpan: 1 };
+  const top = Math.ceil(count / 2);
+  const bottom = count - top;
+  if (bottom === top) return { cols: top, top, topSpan: 1, bottomSpan: 1 };
+  const cols = lcm(top, bottom);
+  return { cols, top, topSpan: cols / top, bottomSpan: cols / bottom };
 }
 
 function handList(view: View, onPick: (key: string) => void): HTMLElement {
   const list = el("ul", "hand");
   // 폭은 CSS 가 정하고 **열 수만** 넘긴다. 연출 값이지 게임 상태가 아니다 (§5.4).
-  list.style.setProperty("--cards", String(handColumns(view.hand.length)));
+  //
+  // **줄당 장수가 많아지면 한 열로 떨어뜨린다** (reviews/0087 F-11). 한 장에 꼭 필요한
+  // 폭(3.65rem + 2px)이 있어서, 한 줄에 너무 많이 서면 글자 전부터 칸을 넘는다. 어느 폭에서
+  // 넘치는지는 CSS 의 `@container` 가 줄당 장수별로 판정하는데, 그 규칙은 8장까지만 있다.
+  // 그보다 긴 줄은 **여기서** 한 열로 간다 — 규칙 상수를 키우는 쪽은 다음 한계에서 또 깨진다.
+  const natural = handGrid(view.hand.length);
+  const grid = natural.top > MAX_ROW ? { cols: 1, top: view.hand.length, topSpan: 1, bottomSpan: 1 }
+    : natural;
+  list.style.setProperty("--cards", String(grid.cols));
+  // 줄당 장수. CSS 가 이 값으로 임계 폭을 고른다.
+  list.dataset["row"] = String(natural.top);
+  let index = -1;
   for (const card of view.hand) {
-    const item = el("li", "card" + (card.playable ? "" : " card--locked") + (card.upgraded ? " card--up" : ""));
+    index += 1;
+    // 고른 카드는 **테두리로** 알린다 (오너 10차 판정 — 하단 안내 문구 대신).
+    const item = el("li", "card" + (card.playable ? "" : " card--locked")
+      + (card.upgraded ? " card--up" : "") + (card.picked === true ? " card--picked" : ""));
+    // 윗줄과 아랫줄이 먹는 칸 수가 다르다. 그래야 짧은 줄도 끝까지 찬다.
+    const span = index < grid.top ? grid.topSpan : grid.bottomSpan;
+    if (span > 1) item.style.setProperty("grid-column", "span " + span);
     const button = el("button", "card-face");
     button.type = "button";
     button.disabled = !card.playable;
@@ -308,16 +411,20 @@ function inlineButton(action: Action, mark: string, onAct: (action: Action) => v
   button.type = "button";
   button.append(glyph(mark));
   button.append(el("span", "inline-label", action.label));
-  if (action.detail.length > 0) {
-    // **`title` 만으로는 부족하다** (reviews/0075 F-4). 터치와 키보드 사용자는 title 을 보지
-    // 못하는데, 새로고침은 교전과 보상에서 **이름이 같고 버리는 범위와 횟수가 다르다.**
-    // 보조기기에는 `aria-describedby` 로 범위를 읽히고, 포인터에는 title 을 남긴다.
-    const about = el("span", "sr-only", action.detail);
+  // **`title` 만으로는 부족하다** (reviews/0075 F-4). 터치와 키보드 사용자는 title 을 보지
+  // 못하는데, 새로고침은 교전과 보상에서 **이름이 같고 버리는 범위와 횟수가 다르다.**
+  // 보조기기에는 `aria-describedby` 로 범위를 읽히고, 포인터에는 title 을 남긴다.
+  //
+  // 둘은 **따로** 온다 (reviews/0081 F-10): `about` 이 보조기기용, `detail` 이 툴팁용이다.
+  // 전에는 하나였기 때문에 툴팁을 지우라는 판정이 낭독까지 지워 버렸다.
+  const describe = action.about ?? action.detail;
+  if (describe.length > 0) {
+    const about = el("span", "sr-only", describe);
     about.id = "about-" + action.key.replace(/[^a-zA-Z0-9_-]/g, "-");
     button.append(about);
     button.setAttribute("aria-describedby", about.id);
-    button.setAttribute("title", action.detail);
   }
+  if (action.detail.length > 0) button.setAttribute("title", action.detail);
   button.addEventListener("click", () => onAct(action));
   return button;
 }
@@ -327,6 +434,25 @@ function pick(view: View, key: string): Action | undefined {
   return view.actions.find(a => a.key === key);
 }
 
+/**
+ * 효과 줄 묶음을 그린다 — **휴식·보상·카드 설명이 모두 이 함수 하나를 쓴다**
+ * (reviews/0081 F-2: 카드 설명만 평문이라 세 화면이 다르게 읽혔다).
+ * 수치 조각만 `<strong class="detail-accent">` 로 감싼다.
+ */
+function detailBox(tag: "span" | "p", cls: string, lines: readonly DetailLine[]): HTMLElement {
+  const box = el(tag, cls);
+  for (const line of lines) {
+    const row = el("span", "detail-line");
+    for (const chunk of line) {
+      if (chunk.text.length === 0) continue;
+      row.append(chunk.accent === true ? el("strong", "detail-accent", chunk.text)
+        : document.createTextNode(chunk.text));
+    }
+    box.append(row);
+  }
+  return box;
+}
+
 function actionList(actions: readonly Action[], onAct: (action: Action) => void): HTMLElement {
   const group = el("div", "actions");
   for (const action of actions) {
@@ -334,7 +460,12 @@ function actionList(actions: readonly Action[], onAct: (action: Action) => void)
     const button = el("button", `btn btn--${action.tone}`);
     button.type = "button";
     button.append(el("span", "btn-label", action.label));
-    if (action.detail.length > 0) button.append(el("span", "btn-detail", action.detail));
+    // 줄과 강조가 있으면 그것을 그린다. 없으면 평문 한 줄이다 (오너 10차 판정).
+    if (action.lines !== undefined && action.lines.length > 0) {
+      button.append(detailBox("span", "btn-detail", action.lines));
+    } else if (action.detail.length > 0) {
+      button.append(el("span", "btn-detail", action.detail));
+    }
     button.addEventListener("click", () => onAct(action));
     row.append(button);
 
@@ -439,7 +570,7 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   if (terminal && view.note !== undefined) root.append(el("p", "screen-note", view.note));
   // 보상 화면은 **계기판 줄 오른쪽 끝**에 새로고침과 건너뛰기를 둔다 (오너 8·9차 판정).
   const reroll = pick(view, "reroll");
-  const skip = view.screen === "reward" ? pick(view, "skip") : undefined;
+  const skip = view.screen === "reward" || view.screen === "relic" ? pick(view, "skip") : undefined;
   if (reroll !== undefined || skip !== undefined) {
     const row = el("div", "meter-row");
     row.append(meterList(view.meters));
@@ -466,7 +597,11 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
     mine.append(combatantCard(view.you));
     root.append(mine);
   }
-  if (view.hand.length > 0) root.append(handList(view, handlers.onPickCard));
+  // **손패가 비어도 자리는 남긴다** (reviews/0081 F-6). 마지막 카드를 내는 순간
+  // 목록이 통째로 사라지면 그 아래 조작이 위로 뛴다. 전투 화면에서만 예약한다.
+  if (view.hand.length > 0 || view.screen === "battle") {
+    root.append(handList(view, handlers.onPickCard));
+  }
   // 화면 안에 전용 조작이 있는 수는 하단 목록에서 뺀다 (규칙은 model.ts 에 있다).
   const listed = listedActions(view);
   if (listed.length > 0) root.append(actionList(listed, handlers.onAct));
@@ -486,12 +621,23 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
     layout.append(root);
     layout.append(guidePanel(view.guides, openGuides, handlers.onToggleGuide));
     host.replaceChildren(layout);
-    const aimed = layout.querySelector(".btn--target");
-    return aimed instanceof HTMLElement ? aimed : title;
+    return aimTarget(layout) ?? title;
   }
   host.replaceChildren(root);
-  const firstTarget = root.querySelector<HTMLButtonElement>(".btn--target");
-  return firstTarget ?? title;
+  return aimTarget(root) ?? title;
+}
+
+/**
+ * 대상을 고르는 중이면 **첫 적의 버튼**. 아니면 `undefined` 다.
+ *
+ * 전에는 `.unit--selectable` 인 `div` 를 돌려줬다 — 그 div 에는 `tabindex` 가 없으므로
+ * `focus()` 가 아무 일도 하지 않았고, 키보드로 카드를 고르면 **대상 버튼으로 가지 못했다**
+ * (reviews/0083 F-1). 버튼 자체에 `focus()` 가 먹는 것과 호출 경로가 그 버튼을 집는 것은
+ * 별개이고, 0082 는 앞의 것만 확인했다. 두 반환 경로가 **같은 함수**를 쓴다.
+ */
+function aimTarget(scope: HTMLElement): HTMLElement | undefined {
+  const pick = scope.querySelector<HTMLElement>(".unit--selectable .unit-pick");
+  return pick ?? undefined;
 }
 
 /**

@@ -1,6 +1,11 @@
 import type { Effect, Enemy, Status } from "../../core/types.ts";
 
 // 적 행동은 self 와 player 만 대상으로 하며 draw 를 쓰지 않는다 (docs/contracts.md Effect와 대상).
+//
+// **순서는 `shuffle` 이다** (오너 10차 판정: "상대의 공격 순서가 계속 똑같은 느낌").
+// `cycle` 은 선언한 차례를 그대로 반복해 몇 판만 해도 외워진다. `shuffle` 은 행동을
+// 한 바퀴마다 섞어 비복원으로 꺼내므로(bag) 순서를 예측할 수 없으면서도 같은 행동이
+// 연달아 나오는 일이 드물다 — 예고를 보고 대비하는 재미는 그대로다.
 const swing = (amount: number): Effect => ({ kind: "attack", target: "player", amount });
 const guard = (amount: number): Effect => ({ kind: "barrier", target: "self", amount });
 const afflict = (status: Status, amount: number): Effect =>
@@ -11,7 +16,7 @@ export const enemies: Enemy[] = [
   // 플레이어가 누출을 쌓아 죽이면 그만큼 되돌아오는 거래가 생긴다 (REQ-41).
   {
     id: "seeper", hp: 40, death: "leak_burst",
-    pattern: { mode: "cycle", actions: [
+    pattern: { mode: "shuffle", actions: [
       { id: "strike", effects: [swing(7)] },
       { id: "seep", effects: [afflict("leak", 2)] },
       { id: "lash", effects: [swing(5), afflict("vulnerable", 1)] },
@@ -28,7 +33,7 @@ export const enemies: Enemy[] = [
   // 승패가 이미 정해진 채 시계만 도는 구간이었다 (오너 7차 판정 "보스 전까지 긴장이 없다").
   {
     id: "warden", hp: 44,
-    pattern: { mode: "cycle", actions: [
+    pattern: { mode: "shuffle", actions: [
       { id: "plate", effects: [guard(4), afflict("leak", 2)] },
       { id: "slam", effects: [swing(9)] },
       { id: "drain", effects: [swing(4), afflict("weak", 1)] },
@@ -53,7 +58,7 @@ export const enemies: Enemy[] = [
   // 앞 구간이 의미를 갖고 보스는 여전히 이길 수 있다.
   {
     id: "coreframe", hp: 72,
-    pattern: { mode: "cycle", actions: [
+    pattern: { mode: "shuffle", actions: [
       { id: "press", effects: [swing(10)] },
       { id: "plating", effects: [guard(10)] },
       { id: "bleed", effects: [afflict("leak", 3)] },

@@ -23,6 +23,11 @@
   --gutter: 16px;
   --radius: 10px;
   --tap: 44px;
+  /* 손패 한 줄의 높이. **카드 앞면의 바닥이자 손패 블록 바닥의 단위**다 —
+     두 값을 같은 토큰에서 끌어내야 "한 줄일 때와 두 줄일 때 높이가 어긋나는" 일이 없다
+     (reviews/0081 F-6: 바닥 148.8px, 실제 두 줄 150px 로 1.2px 어긋나 있었다).
+     4.4375rem = 16px 루트에서 71px — 실측한 자연 높이다. rem 이라 글자를 키우면 같이 큰다. */
+  --hand-row: 4.4375rem;
 
   --font: system-ui, -apple-system, "Segoe UI", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
   --font-num: ui-monospace, "Cascadia Mono", "Consolas", monospace;
@@ -290,7 +295,12 @@ body {
   white-space: nowrap;
 }
 
-.screen { display: flex; flex-direction: column; gap: 1rem; }
+/* **손패 폭을 재는 컨테이너**다 (reviews/0089 F-11).
+   손패 자신에 걸면 질의가 **제 부모의 트랙**을 바꿀 수 없어서, 자식 span 만 풀려도
+   반복 트랙 30개와 그 사이 간격(29 × 0.5rem)이 남아 11장이 손패보다 15px 넓었다.
+   `.veil`(모달)과 `.toast` 는 `#main` 의 자식이라 `.screen` 의 자손이 아니므로
+   `position: fixed` 는 영향을 받지 않는다. `.screen` 의 폭은 손패의 폭과 같다. */
+.screen { display: flex; flex-direction: column; gap: 1rem; container-type: inline-size; }
 .screen-title { margin: 0; font-size: 1.35rem; letter-spacing: 0.02em; }
 .screen-lead { margin: 0; color: var(--ink-dim); }
 .screen-note { margin: 0; color: var(--ink-faint); font-size: 0.92rem; }
@@ -316,7 +326,28 @@ body {
 }
 .unit--selectable { border-color: var(--rust); }
 .field--mine .unit { border-style: dashed; }
-.unit-name { margin: 0; font-weight: 600; }
+.unit-name { margin: 0; font-weight: 600; display: flex; align-items: baseline; gap: 0.4rem; }
+/* 고를 수 있는 적의 이름은 **네이티브 버튼**이다 (reviews/0081 F-1). 보이기는 이름 그대로이고,
+   누를 수 있는 넓이만 ::after 로 카드 전체까지 넓힌다. 체력·상태·예고는 aria-describedby 로
+   붙으므로 버튼 이름에 섞이지 않는다. */
+.unit-pick {
+  margin: 0; padding: 0; border: 0; background: none;
+  font: inherit; font-weight: 600; color: inherit; text-align: left;
+  cursor: pointer;
+}
+.unit-pick::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius); }
+/* 상태 줄 한 줄치를 비워 둔다.
+   한 줄의 높이는 **그 줄에서 가장 큰 글자**가 정한다. 라벨(0.85rem)로만 재서 20.4px 를
+   깔았더니 실제 줄은 수치(`.meter-value`, 물려받은 1rem)가 정한 25.6px 라 5.2px 가 그대로
+   밀렸다 (실측).
+
+   **그런데 둘의 기준이 다르다** (reviews/0083 F-6): 수치는 `body` 의 절대 16px 를
+   물려받아 `1lh` = 25.6px 로 고정인 반면, 라벨은 `0.85rem` 이라 **루트 글꼴을 따라 커진다.**
+   루트 32px 에서 라벨 한 줄만 43.52px 가 되어 25.6px 예약을 넘는다. 그래서 `max()` 로
+   **둘 중 큰 쪽**을 깐다. `lh`·`max()` 를 받지 못하는 브라우저는 앞의 calc 를 쓴다.
+   (라벨과 수치가 같은 줄에서 서로 다른 기준을 쓰는 것 자체는 `body` 의 절대 글꼴에서
+   온다 — 그 결정은 0084 §7 에 올렸다.) */
+.meters--empty { min-height: calc(1rem * 1.6); min-height: max(1lh, calc(0.85rem * 1.6)); }
 .unit-hp { margin: 0; font-family: var(--font-num); font-variant-numeric: tabular-nums; color: var(--ink-dim); }
 .unit-barrier { margin: 0; color: var(--coolant); font-size: 0.9rem; }
 .unit-intent { margin: 0; font-size: 0.9rem; color: var(--ink-dim); }
@@ -332,15 +363,77 @@ body {
    그보다 많으면 ceil(n/2) 라서 4→2+2, 5→3+2, 6→3+3, 7→4+3 이 된다. */
 .hand {
   display: grid;
+  /* **칸이 모자라면 한 열로 떨어진다** (reviews/0085 F-11, 0089 F-11).
+     카드 앞면은 글자가 없어도 비용 1.75rem + 좌우 여백 1.4rem + 안쪽 간격 0.5rem +
+     테두리 2px = 3.65rem + 2px 을 쓴다. 루트 32px·폭 481px 에서 4열이면 한 칸이
+     100.25px 인데 필요한 것은 118.8px 이라 **글자 전부터** 칸을 넘는다.
+     뷰포트 기준 `@media (max-width: 30rem)` 은 초기 글꼴로 해석돼 이 경우를 놓친다 —
+     폭을 재는 것은 바깥 `.screen` 컨테이너이고, 질의는 **이 트랙 목록과** 자식 span 을
+     함께 바꾼다(아래 `.hand[data-row="…"]` 규칙). 트랙을 남겨 두면 간격 합만으로 넘친다. */
   grid-template-columns: repeat(var(--cards, 2), minmax(0, 1fr));
   gap: 0.5rem; margin: 0; padding: 0; list-style: none;
+  /* **자리를 미리 비워 둔다** (오너 10차 판정: "각자의 영역이 본인의 영역을 지켜서").
+     카드를 낼 때마다 줄 수가 2 → 1 로 줄면 손패가 78px 꺼지면서 아래가 따라 올라온다.
+     두 줄 높이를 바닥으로 깔면 줄 수가 바뀌어도 **블록 높이는 그대로**다.
+     한 줄 높이는 --hand-row, 줄 간격은 gap 과 같은 0.5rem 이다 — 카드 앞면이 쓰는 것과
+     **같은 토큰**이므로 바닥과 실제 두 줄이 정의상 일치한다.
+     글자가 커져 내용이 더 필요해지면 줄이 자라고 바닥은 비활성이 된다(넘치지 않는다). */
+  min-height: calc(2 * var(--hand-row) + 0.5rem);
+  align-content: start;
+}
+/* **임계값은 줄당 장수마다 다르다** (reviews/0087 F-11).
+   5열 하나로 고정했더니 현 캠페인에서 깨졌다 — 손패 교환이 "지금 장수만큼" 다시 뽑고
+   `inspect` 가 버린 더미에서 돌아오므로 **9장·11장이 실제로 나온다**(Codex 가 시드 11·1 로
+   재현했다). 11장이면 `handGrid` 가 윗줄 6장을 만들고, 루트 32px·손패 672px 에서
+   한 칸이 98.67px 라 최소 118.8px 에 20px 모자란다.
+
+   한 장에 꼭 필요한 폭은 비용 1.75rem + 좌우 여백 1.4rem + 안쪽 간격 0.5rem + 테두리 2px
+   이고(= 3.65rem + 2px), k장이 선 줄에는 그 사이 간격 (k−1) × 0.5rem 이 더 든다.
+   **테두리 2px 를 빠뜨렸던 것도 고쳤다** — 5장은 20.25rem 이 아니라 20.25rem + 10px 다.
+   줄당 장수는 `dom.ts` 가 `data-row` 로 찍는다. 여기서 덮지 않는 더 긴 손패(9장 이상이
+   한 줄)는 `dom.ts` 가 아예 한 열로 그린다 — 상수 하나를 키우는 것은 다음 한계에서
+   또 깨진다. */
+/* 2장: 2 × (3.65rem + 2px) + 1 × 0.5rem */
+@container (max-width: calc(7.8rem + 4px)) {
+  .hand[data-row="2"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="2"] > .card { grid-column: auto !important; }
+}
+/* 3장: 3 × (3.65rem + 2px) + 2 × 0.5rem */
+@container (max-width: calc(11.95rem + 6px)) {
+  .hand[data-row="3"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="3"] > .card { grid-column: auto !important; }
+}
+/* 4장: 4 × (3.65rem + 2px) + 3 × 0.5rem */
+@container (max-width: calc(16.1rem + 8px)) {
+  .hand[data-row="4"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="4"] > .card { grid-column: auto !important; }
+}
+/* 5장: 5 × (3.65rem + 2px) + 4 × 0.5rem */
+@container (max-width: calc(20.25rem + 10px)) {
+  .hand[data-row="5"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="5"] > .card { grid-column: auto !important; }
+}
+/* 6장: 6 × (3.65rem + 2px) + 5 × 0.5rem */
+@container (max-width: calc(24.4rem + 12px)) {
+  .hand[data-row="6"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="6"] > .card { grid-column: auto !important; }
+}
+/* 7장: 7 × (3.65rem + 2px) + 6 × 0.5rem */
+@container (max-width: calc(28.55rem + 14px)) {
+  .hand[data-row="7"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="7"] > .card { grid-column: auto !important; }
+}
+/* 8장: 8 × (3.65rem + 2px) + 7 × 0.5rem */
+@container (max-width: calc(32.7rem + 16px)) {
+  .hand[data-row="8"] { grid-template-columns: minmax(0, 1fr) !important; }
+  .hand[data-row="8"] > .card { grid-column: auto !important; }
 }
 .card { display: flex; }
 .card-face {
   flex: 1;
   display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
   gap: 0.15rem 0.5rem; align-items: center;
-  min-height: var(--tap);
+  min-height: var(--hand-row);
   padding: 0.6rem 0.7rem;
   text-align: left;
   font: inherit;
@@ -365,14 +458,16 @@ body {
 /* 버튼 변형. .btn 과 .btn--primary 는 위쪽에 이미 있다. */
 .btn--normal { background: var(--panel); border-color: var(--panel-edge); }
 .btn--quiet { background: transparent; border-color: var(--panel-edge); color: var(--ink-dim); }
-.btn--target {
-  /* .unit 은 세로 flex 다. .btn 의 flex-grow 가 여기서는 '높이'로 작동해
-     버튼이 칸을 가득 채운다. 세로 확장을 끈다 (reviews/0034 F-1). */
-  flex: 0 0 auto;
-  align-self: flex-start;
-  min-height: var(--tap);
-  padding: 0.4rem 0.9rem;
-  background: var(--rust-dim); color: #fff; border-color: var(--rust-dim);
+/* 고를 수 있는 적 카드. 버튼을 안에 두지 않고 **카드 자체**를 누른다 (오너 10차 판정). */
+/* 고를 수 있는 적 카드. 누름 영역은 카드 전체지만 **조작 요소는 안의 버튼 하나**다. */
+.unit--selectable { position: relative; }
+.unit--selectable:hover { border-color: var(--rust); }
+/* 포커스 윤곽은 이름이 아니라 카드 테두리에 그린다 — 누를 수 있는 범위와 같아야 한다.
+   **버튼의 윤곽을 지우는 것은 `:has()` 가 될 때만이다** — 안 되는 브라우저에서 둘 다
+   지우면 포커스가 보이지 않는다 (reviews/0083 F-1). 지원 분기 안에 함께 둔다. */
+@supports selector(:has(*)) {
+  .unit--selectable:has(.unit-pick:focus-visible) { outline: 2px solid var(--warn); outline-offset: 2px; }
+  .unit-pick:focus-visible { outline: none; }
 }
 .card-why { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--warn); }
 /* ── 인라인 조작 (오너 9차 판정) ───────────────────────
@@ -399,20 +494,75 @@ body {
 .ico { font-size: 1.05em; line-height: 1; }
 .inline-label { white-space: nowrap; }
 
+/* 고른 카드 — **테두리로** 알린다 (오너 10차 판정, 하단 문구 대신) */
+.card--picked > .card-face {
+  border-color: var(--rust);
+  box-shadow: inset 0 0 0 1px var(--rust);
+}
+
+/* 상세는 **줄마다** 선다. 짧은 설명과 긴 설명의 줄 수가 달라도 자리가 흔들리지 않는다.
+   줄 간격은 아래 .btn-detail 한 곳에서만 정한다 — 전에는 여기서 flex·gap 을 주고 아래에서
+   display:block 으로 덮어써 gap 이 죽어 있었다 (reviews/0081 F-2). */
+.detail-line { display: block; }
+.detail-accent { color: var(--warn); font-weight: 700; }
+
+/* 잠깐 뜨는 알림. 화면을 막지 않고 **내용을 밀지도 않는다** (position: fixed). */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(1.5rem + env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 20;
+  margin: 0;
+  padding: 0.6rem 1rem;
+  max-width: calc(100vw - 2 * var(--gutter));
+  border: 1px solid var(--panel-edge);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: 0.92rem;
+  font-weight: 600;
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.35);
+  /* 알림은 **보기만 하는 것**이다. 아래 손패를 가려도 누름은 그대로 통과한다
+     (reviews/0081 F-3: 좁은 화면에서 불투명 알림이 카드를 먹었다). */
+  pointer-events: none;
+}
+
 /* 확인 상자에서 강조할 조각 — 카드 이름 (오너 9차 판정) */
 .modal-mark { color: var(--rust); font-weight: 700; }
 
 .btn-label { display: block; font-weight: 600; }
-.btn-detail { display: block; margin-top: 0.1rem; font-size: 0.82rem; font-weight: 400; opacity: 0.85; }
+/* 상세는 **색으로** 흐리게 한다. `opacity` 를 쓰면 그 안의 강조 조각도 함께 투과돼
+   바탕과 섞인다 — 밝은 테마에서 수치 강조의 대비가 5.37:1 에서 **3.96:1** 로 떨어져
+   AA(4.5:1) 아래로 내려갔다 (실측). 자식은 부모의 그룹 투명도를 되돌릴 수 없으므로
+   강조만 예외로 둘 방법이 없다.
+
+   **색은 배경마다 다르다.** `--ink-dim` 하나로 덮었더니 주 버튼(`--rust-dim` 바탕,
+   흰 글자)의 상세가 2.14:1(어두운) · 1.09:1(밝은) 로 무너졌다 (reviews/0083 F-9).
+   그래서 흐린 색은 밝은 바탕을 쓰는 변형에만 주고, 주 버튼은 제 흰 글자를 물려받는다:
+   normal(--panel) 5.69/7.57 · quiet(--base) 6.19/6.50 · primary(흰색) 6.50/8.23.
+   수치 강조는 normal 바탕에서만 나온다 — --warn/--panel 7.68/5.37. */
+.btn-detail {
+  display: flex; flex-direction: column; gap: 0.1rem;
+  margin-top: 0.1rem; font-size: 0.82rem; font-weight: 400; color: var(--ink-dim);
+}
+/* 주 버튼은 바탕이 어두운 녹이라 흐린 글자가 묻는다. 제 색(#fff)을 그대로 쓴다. */
+.btn--primary .btn-detail { color: inherit; }
 
 /* 세로 모바일: 한 손으로 닿는 범위에 조작을 모은다 */
 @media (max-width: 30rem) {
   .screen { gap: 0.75rem; }
   .unit { flex-basis: 100%; }
   /* **격자에서는 flex-basis 가 듣지 않는다** (reviews/0075 F-3). 열 수를 직접 줄인다.
-     320px 에서 좌우 여백을 빼면 288px 이고, 4열이면 칸당 66px 라 비용(28)+여백(22.4)+
-     간격(8)+테두리(2) = 60.4px 만으로 한글 한 글자 자리도 안 남는다. 좁으면 두 열까지만 쓴다. */
-  .hand { grid-template-columns: repeat(min(var(--cards, 2), 2), minmax(0, 1fr)); }
+     좁은 화면에서는 **한 줄에 한 장**이다 — 320px 에서 좌우 여백을 빼면 288px 이고,
+     두 장만 돼도 칸당 140px 라 비용·이름·효과가 다 들어가지 않는다.
+     span 도 함께 풀어야 격자가 깨지지 않는다.
+     ("두 열까지만 쓴다" 고 적어 두었던 옛 주석은 코드와 달랐다 — reviews/0085 F-11.)
+     이 분기는 **뷰포트** 기준이라 초기 글꼴이 작으면 늦게 켜진다. 손패 자신의 폭을 보는
+     위쪽 `@container` 규칙이 그 구멍을 막는다. */
+  /* 세로에서는 장수만큼 길어지므로 바닥을 풀어 둔다. */
+  .hand { grid-template-columns: minmax(0, 1fr); min-height: 0; }
+  .hand > .card { grid-column: auto !important; }
   /* 세로 배치에서도 .btn 의 flex-grow 가 높이로 작동한다. 내용 높이에 맞춘다. */
   .actions { flex-direction: column; align-items: stretch; }
   /* 세로 배치에서 flex-grow 는 높이로 작동한다. .choice 래퍼가 생긴 뒤
@@ -544,11 +694,13 @@ body {
 .guide-title { font-weight: 600; }
 .guide-word { color: var(--coolant); font-weight: 600; font-size: 0.92rem; }
 .guide-item { border-top: 1px solid var(--panel-edge); }
+/* 카드 설명은 효과마다 한 줄이다. 휴식·보상 버튼과 **같은 간격**을 쓴다 (reviews/0081 F-2). */
 .guide-text {
   margin: 0;
   padding: 0 0.75rem 0.6rem;
   color: var(--ink-dim);
   font-size: 0.88rem;
+  display: flex; flex-direction: column; gap: 0.1rem;
 }
 
 /* 아래를 가리키는 화살표. 열리면 위를 본다. */
@@ -617,18 +769,33 @@ body {
  * 넘어선다. 그런 화면은 세로 쌓기로 떨어뜨린다 — 일반 흐름이라 겹치지 않고 페이지가 늘 뿐이다.
  * 이전 판은 64rem(1024)에서 켜 1024~1263 구간에서 설명이 화면 밖으로 나갔다 (reviews/0049 F-3).
  */
-@media (min-width: 80rem) and (min-height: 560px) {
+/* **전환점에 px 하한을 함께 건다** (reviews/0085 F-10).
+   `80rem` 의 기준은 **브라우저 기본 글꼴**이지 16px 이 아니다 — 기본값을 12px 로 둔
+   사용자는 960px 에서 이 분기가 켜지고, 그러면 아래 px 기하가 들어가지 않아 조작줄이
+   −40~120px 로 걸친다. 0084 에 "80rem 은 언제나 1280px" 이라고 적은 것은 틀렸다.
+   `rem` 쪽은 큰 기본 글꼴에서 보수적으로 늦게 켜는 역할로 남기고, px 하한이 작은 쪽을 막는다. */
+@media (min-width: 80rem) and (min-width: 1280px) and (min-height: 560px) {
   /* **2열 grid 다.** 전에는 설명이 `position: absolute` 라 둘 다 열면 꼬리말과 겹쳤고,
      겹침을 피하려 둘째 개방에서 흐름으로 내리자 **패널이 통째로 자리를 옮겨** 읽던 위치가
      사라졌다 (reviews/0075 F-1 — Codex 가 그 안을 반려하고 이 구조를 제안했다).
      정상 흐름에 두면 자리가 바뀌지 않고, **행 높이에 참여하므로** 꼬리말이 더 긴 열 뒤로
      밀린다. 겹칠 수가 없으니 개수 분기(`:has`)도 필요 없다 — 상자가 셋이 돼도 성립한다.
      첫 열을 `100%` 로 둬 무대 폭을 그대로 지키고 둘째 열만 오른쪽 여백으로 나간다.
-     전환점(80rem)에서 들어가는 최대 폭이 16.97rem 이라는 계산은 그대로다. */
+     전환점(80rem)에서 들어가는 최대 폭이 16.97rem 이라는 계산은 그대로다.
+
+     **이 분기 안의 가로 기하는 px 로 적는다** (reviews/0083 F-10).
+     미디어 쿼리의 `rem` 은 **초기 루트 글꼴**로 해석되므로 전환점은 언제나 1280px 인데,
+     `rem` 으로 적은 열 폭·무대 폭은 사용자가 루트 글꼴을 키우면 같이 자란다. 두 기준이
+     어긋나면 가로로 넘치고 — 더 나쁘게는 왼쪽 여백의 조작줄(메인으로·되돌리기)이
+     **음수 좌표로 밀려 영영 닿을 수 없다** (루트 32px 에서 −295.5~24.5px, Codex 계산).
+     전환점을 켜는 기준과 그 안의 가로 기하가 **같은 단위**를 쓰면 그 어긋남이 없다.
+     세로 상한은 rem 그대로다 — 그쪽은 빼는 고정비가 전부 rem 이라 함께 커져야 맞다
+     (reviews/0070 F-6). 글꼴을 키우려면 브라우저 확대를 쓰면 전부 같은 비율로 커진다. */
+  .shell { max-width: 704px; }  /* 44rem @ 16px — 위 .shell 의 rem 상한을 이 분기에서만 고정 */
   .layout {
     display: grid;
-    grid-template-columns: 100% 16.5rem;
-    column-gap: 1.5rem;
+    grid-template-columns: 100% 264px;  /* 16.5rem @ 16px */
+    column-gap: 24px;                   /* 1.5rem @ 16px */
     align-items: start;
   }
   .layout > .screen { min-width: 0; margin-bottom: 0; }
@@ -643,14 +810,46 @@ body {
      이제 패널이 흐름에 있으므로 **꼬리말을 침범할 수 없다.** 상한은 겹침을 막기 위한 것이
      아니라 **한 상자가 화면을 독차지하지 않게** 하는 것이다. 둘 다 열려도 각자 같은 상한을
      쓰고, 모자라면 각 상자가 자기 안에서 스크롤한다 (오너 6차 판정: 바깥 스크롤 금지). */
-  .layout > .guides .guide-body { max-height: max(6rem, calc(100vh - 25.6rem)); }
+  /* **용어 설명은 제 상한을 끝까지 지키고, 카드 설명이 남는 높이를 받는다** (오너 10차 판정:
+     "용어 설명의 보이는 범위는 그대로 두고 카드 설명을 아래로"). 비대칭이 의도다 —
+     둘을 반씩 나누면 카드 설명을 열 때마다 용어 설명이 반토막 나고(9차 판정에서 싫다고 했다),
+     둘 다 온전히 담으면 경로 화면처럼 무대가 짧을 때 페이지가 길어져 스크롤이 둘이 된다.
+     그래서 **용어 상자만** 총량을 쓰고 카드 상자는 더 낮은 상한 안에서 자기 스크롤을 갖는다.
+     둘 다 꽉 차면 합이 가용 높이를 넘어 문서가 길어진다 — 실제 잔여를 재서 나누는 것은
+     별도 게이트다 (reviews/0085 F-7). */
+  /* **자리가 아니라 이름으로 고른다** (reviews/0081 F-7). `:nth-child` 로 가르면
+     상자가 셋이 되거나 순서가 바뀌는 순간 엉뚱한 상자가 좁아지는데, CSS 에는 그것을
+     알려 줄 방법이 없다. 묶음 이름은 `dom.ts` 가 `data-guide` 로 찍어 준다. */
+  .layout > .guides > .guide[data-guide="terms"] > .guide-body {
+    max-height: max(6rem, calc(100vh - 25.6rem));
+  }
+  /* 카드 설명의 상한. **"남은 몫" 이 아니다** (reviews/0085 F-7) — 용어 상자가 상한까지
+     차 있어도 여기서 빼는 값은 언제나 6rem 하나뿐이라, 둘 다 꽉 차면 합이 가용 높이를
+     넘어 문서가 길어진다. 실제 잔여 높이를 재서 나누는 것은 별도 게이트다(0084 §7-1).
+     지금은 "한 상자가 화면을 독차지하지 않게" 하는 상한일 뿐이다. */
+  .layout > .guides > .guide[data-guide="cards"] > .guide-body {
+    max-height: max(6rem, calc(100vh - 25.6rem - 6rem));
+  }
+  /* 용어를 **접어 두면** 카드 설명이 총량을 쓴다 — 버릴 이유가 없다.
+     `~` 라서 둘 사이에 상자가 더 생겨도 성립한다. */
+  .layout > .guides > .guide[data-guide="terms"]:not([open]) ~ .guide[data-guide="cards"] > .guide-body {
+    max-height: max(6rem, calc(100vh - 25.6rem));
+  }
   /* (`.guides` 를 flex 로 나누는 쪽은 `<details>` 에 `display: flex` 가 필요한데
       그러면 닫힌 상태의 내용 숨김이 깨져 본문이 잘린 채 남는다 — 실측 확인.) */
+  /* **조작줄의 기준 상자를 명시한다.** `.stage { position: relative }` 에 기대고 있었는데
+     2열 grid 로 바꾸면서 그 줄을 지웠고, 그러자 조작줄이 뷰포트를 기준으로 잡혀
+     `right: calc(100% + 1.5rem)` 만큼 **화면 밖으로 나가 사라졌다**
+     (오너 10차 판정: "메인으로 버튼과 이전으로 버튼이 없어졌습니다" — 내 회귀다).
+     부모인 `.screen` 을 기준으로 두면 grid 든 아니든 왼쪽 여백에 선다. */
+  .screen { position: relative; }
   .screen > .topbar {
     position: absolute;
     top: 0;
-    right: calc(100% + 1.5rem);
-    width: 10rem;
+    /* 위 .layout 과 **같은 px 기준**이다 (reviews/0083 F-10) — rem 으로 두면 루트 글꼴을
+       키웠을 때 이 줄이 왼쪽 화면 밖으로 나가고 스크롤로도 돌아오지 않는다. */
+    right: calc(100% + 24px);
+    width: 160px;
     flex-direction: column;
     align-items: stretch;
     margin-bottom: 0;
@@ -677,8 +876,11 @@ body {
   border-radius: var(--radius);
   box-shadow: 0 10px 30px rgb(0 0 0 / 55%);
 }
-.modal-title { margin: 0 0 0.5rem; font-size: 1.05rem; }
-.modal-body { margin: 0 0 1rem; color: var(--ink-dim); }
+/* 제목을 키우고 본문과 **살짝만** 떼어 놓는다 (오너 10차 판정). */
+.modal-title { margin: 0 0 0.9rem; font-size: 1.3rem; }
+/* 본문 줄끼리는 **붙인다** — "선택하신 …" 과 "진행하시겠습니까?" 는 한 묶음으로 읽힌다. */
+.modal-body { margin: 0 0 0.15rem; color: var(--ink-dim); }
+.modal-body:last-of-type { margin-bottom: 1rem; }
 .modal-row { display: flex; gap: 0.75rem; }
 .modal-row > .btn { flex: 1 1 0; min-height: var(--tap); }
 

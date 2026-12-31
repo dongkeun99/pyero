@@ -5,7 +5,7 @@ import { campaign } from "../../src/content/campaign.ts";
 import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { load, save } from "../../src/core/save.ts";
-import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, INLINE_KEYS, listedActions, nextCommandId, relicLine, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
+import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, flatten, INLINE_KEYS, listedActions, nextCommandId, nounLines, relicLine, towardMark, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -58,7 +58,11 @@ test("뷰모델이 제공하는 행동만으로 런을 완주할 수 있다", ()
       if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
       const current = view(game, picked === undefined ? {} : { picked });
       // 전투에서 대상 지정이 필요한 카드가 있으면 UI 2단계를 흉내낸다.
-      if (current.screen === "battle" && picked === undefined && current.actions.length === 1) {
+      // **행동 개수로 판단하지 않는다** — 머리글 줄에 새로고침·턴 종료가 생기면서
+      // `actions.length === 1` 이 더는 성립하지 않아 이 시험이 아무 카드도 내지 못했다.
+      // 직접 낼 수 있는 `play:` 가 없으면 그 카드는 대상 지정이 필요한 것이다.
+      if (current.screen === "battle" && picked === undefined
+        && !current.actions.some(a => a.key.startsWith("play:"))) {
         const needsTarget = current.hand.find(c => c.playable);
         if (needsTarget !== undefined) { picked = needsTarget.key; continue; }
       }
@@ -108,10 +112,26 @@ test("대상 지정은 2단계이고 고른 카드만 적용된다", () => {
   // 2단계: 카드를 고르면 생존 적마다 하나씩 대상 버튼이 나온다.
   const picked = chosenCards[0]!.key;
   const aiming = view(game, { picked });
-  assert.deepEqual(aiming.actions.map(a => a.key), alive.map(e => "hit:" + e.id));
+  // 카드를 내는 수는 **대상 버튼뿐**이다. 다른 카드가 끼어들면 안 된다.
+  assert.deepEqual(aiming.actions.filter(a => a.move.type === "play_card").map(a => a.key),
+    alive.map(e => "hit:" + e.id));
+  // **머리글 줄의 조작은 선택 중에도 남는다** (reviews/0081 F-6). 전에는 통째로 빠져서
+  // 그 줄의 높이가 줄고 적·손패가 위아래로 움직였다. 남는 것은 INLINE_KEYS 뿐이다.
+  const extra = aiming.actions.filter(a => a.move.type !== "play_card").map(a => a.key);
+  assert.ok(extra.includes("end"), "대상 지정 중에 턴 종료가 사라졌다");
+  for (const key of extra) {
+    assert.ok(INLINE_KEYS.includes(key),
+      `대상 지정 중에 머리글 조작이 아닌 수가 남아 있다 — ${key}`);
+  }
   assert.equal(aiming.foes.filter(f => f.selectable).length, alive.length);
-  assert.equal(aiming.note, "고른 카드: 배기 — 적용할 대상을 고른다.");
-  for (const action of aiming.actions) {
+  // **하단 안내 문구 대신 카드 테두리로 알린다** (오너 10차 판정).
+  assert.equal(aiming.note, undefined, "하단 안내 문구가 남아 있다");
+  // 머리글 줄은 **취소 방법을 계속 들고 있는다** (reviews/0081 F-3) — 토스트는 4초면 사라진다.
+  assert.notEqual(aiming.lead, plain.lead, "선택 중에도 머리글이 그대로다");
+  assert.match(aiming.lead, /다시 누르면 취소/, "취소 방법이 화면에 남아 있지 않다");
+  const marked = aiming.hand.filter(c => c.picked === true);
+  assert.deepEqual(marked.map(c => c.key), [picked], "고른 카드에만 표시가 붙지 않았다");
+  for (const action of aiming.actions.filter(a => a.move.type === "play_card")) {
     assert.equal((action.move as { card: string }).card, picked, "고르지 않은 카드가 적용된다");
   }
 });
@@ -197,10 +217,17 @@ test("카드 앞면은 짧게, 설명은 문장으로 말한다", () => {
   // 문장 형은 방향과 동사를 모두 말한다.
   assert.equal(describe({ kind: "barrier", target: "self", amount: 5 }), "나에게 방벽 5를 부여한다");
   assert.equal(describe({ kind: "attack", target: "chosen", amount: 6 }), "적 하나에게 피해 6을 준다");
-  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "적 전체에게 피해 4를 준다");
+  assert.equal(describe({ kind: "attack", target: "all", amount: 4 }), "모든 적에게 피해 4를 준다");
+  // **방향격은 목적격과 규칙이 다르다.** 받침이 없거나 ㄹ 이면 "로" 다 (reviews/0082).
+  // 1 일 · 7 칠 · 8 팔 은 받침이 ㄹ 이라 "로" 이고, "으로" 가 붙는 것은 0 · 3 · 6 뿐이다.
+  assert.deepEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map(towardMark),
+    ["으로", "로", "로", "으로", "로", "로", "으로", "로", "로", "로"],
+    "숫자 뒤 방향격 조사가 틀렸다");
+  assert.equal(35 + towardMark(35), "35로", "35 는 '오' 로 끝나 '로' 다");
+  assert.equal(40 + towardMark(40), "40으로", "40 은 '영' 으로 끝나 '으로' 다");
   assert.equal(describe({ kind: "draw", amount: 2 }), "카드 2장을 뽑는다");
   assert.equal(describe({ kind: "status", target: "all", status: "weak", amount: 1 }),
-    "적 전체에게 약화 1을 부여한다");
+    "모든 적에게 약화 1을 부여한다");
 
   // 적 행동은 적 시점이다. 같은 self 라도 카드면 나, 적 행동이면 그 적이다.
   assert.equal(describe({ kind: "attack", target: "player", amount: 7 }, "enemy"), "나에게 피해 7을 준다");
@@ -249,8 +276,36 @@ test("플레이 화면 스타일이 접근성 규칙을 갖춘다", () => {
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, "동작 축소 존중");
   assert.match(css, /\.sr-only\s*\{/, "보조기기 전용 텍스트");
   assert.match(css, /@media \(max-width: 30rem\)/, "세로 모바일 레이아웃");
-  // 조작 요소는 최소 터치 영역을 따른다.
-  assert.match(css, /\.card-face[\s\S]{0,400}min-height:\s*var\(--tap\)/, "카드 버튼 터치 영역");
+  // 조작 요소는 최소 터치 영역을 따른다. 손패 카드는 `--hand-row` 를 쓰는데,
+  // 그것이 `--tap` 보다 **커야** 터치 영역 요건을 함께 만족한다 (reviews/0081 F-6).
+  assert.match(css, /\.card-face[\s\S]{0,400}min-height:\s*var\(--hand-row\)/, "카드 버튼 터치 영역");
+  const row = /--hand-row:\s*([0-9.]+)rem/.exec(css);
+  assert.ok(row !== null, "--hand-row 토큰이 없다");
+  assert.ok(Number(row[1]) * 16 >= 44,
+    `--hand-row 가 최소 터치 영역보다 작다: ${Number(row[1]) * 16}px < 44px`);
+  // **적 카드의 상태 줄 한 줄치를 비워 둔다** (reviews/0081 F-6).
+  // 줄 높이를 정하는 것은 라벨(0.85rem)이 아니라 같은 줄의 수치(1rem)다 — 라벨로 재면
+  // 실측 25.6px 짜리 줄에 20.4px 만 깔려 5.2px 가 밀린다.
+  const slotAt = css.indexOf(".meters--empty");
+  assert.ok(slotAt >= 0, "상태 줄 자리를 비워 두는 규칙이 없다");
+  const slot = css.slice(slotAt, css.indexOf("}", slotAt));
+  assert.ok(slot.includes("1lh"),
+    "상태 줄 예약이 물려받은 줄높이를 쓰지 않는다 — 글자를 키우면 어긋난다");
+  // **라벨과 수치의 기준이 다르다** (reviews/0083 F-6): 수치는 body 의 절대 16px 를
+  // 물려받아 `1lh` 로 고정이고 라벨은 `0.85rem` 이라 루트를 따라 커진다. 루트 32px 에서
+  // 라벨 한 줄만 43.52px 가 되어 25.6px 예약을 넘는다. 둘 중 **큰 쪽**을 깔아야 한다.
+  assert.ok(slot.includes("max("),
+    "예약이 한 기준만 본다 — 루트 글꼴을 키우면 라벨 줄이 예약을 넘는다");
+  // 선택자 뒤의 `{` 까지 붙여 찾는다 — 주석 안의 `.meter-label` 이 먼저 잡힌다.
+  const labelAt = css.indexOf(".meter-label {");
+  assert.ok(labelAt >= 0, ".meter-label 규칙이 없다");
+  const labelSize = /font-size:\s*([0-9.]+)rem/.exec(css.slice(labelAt, css.indexOf("}", labelAt)));
+  assert.ok(labelSize !== null, "라벨 글자 크기를 읽지 못했다");
+  assert.ok(slot.includes(labelSize[1] + "rem"),
+    `예약이 라벨 크기(${labelSize[1]}rem)를 쓰지 않는다 — 라벨을 바꾸면 어긋난다`);
+  // 손패 바닥은 **같은 토큰**에서 나온다 — 두 값이 따로 놀면 한 줄과 두 줄 높이가 어긋난다.
+  assert.match(css, /\.hand\s*\{[\s\S]{0,2000}min-height:\s*calc\(2 \* var\(--hand-row\) \+ 0\.5rem\)/,
+    "손패 바닥이 카드 높이와 다른 값에서 나온다");
   // bar-fill 의 전환은 동작 축소에서 꺼진다.
   assert.match(css, /prefers-reduced-motion: reduce\)\s*\{[\s\S]{0,200}\.bar-fill\s*\{\s*transition:\s*none/,
     "막대 전환이 동작 축소에서 꺼지지 않는다");
@@ -431,9 +486,14 @@ test("같은 수를 두 군데서 누르게 하지 않는다", () => {
           assert.ok(!listed.includes(key),
             `${key}: 적 카드 버튼과 행동 목록에 동시에 있다`);
         }
-        // 전용 조작이 없는 수(턴 종료 등)는 목록에 남아야 한다.
+        // 전용 조작이 없는 수는 목록에 남아야 한다.
+        // 대상 지정 중에도 머리글 줄의 새로고침·턴 종료는 살아 있고(reviews/0081 F-6),
+        // 그 둘은 INLINE_KEYS 라 목록에서 빠지는 것이 **맞다**. 빠져도 되는 것은
+        // "적 카드 버튼 + 머리글 버튼" 뿐이고 나머지가 사라지면 누를 곳이 없어진다.
+        const hasOwnControl = [...inline,
+          ...aiming.actions.map(a => a.key).filter(k => INLINE_KEYS.includes(k))];
         const dropped = aiming.actions.map(a => a.key).filter(k => !listed.includes(k));
-        assert.deepEqual([...dropped].sort(), [...inline].sort(),
+        assert.deepEqual([...dropped].sort(), [...hasOwnControl].sort(),
           "전용 조작이 없는 수까지 목록에서 사라졌다");
       }
     }
@@ -982,7 +1042,11 @@ test("설명은 보강본의 수치를 보여 준다", () => {
       if (snapshot.screen === "victory" || snapshot.screen === "defeat") break;
       const current = view(game, picked === undefined ? {} : { picked });
       // 2체 전투에서는 대상 지정 2단계를 거쳐야 카드를 낼 수 있다.
-      if (current.screen === "battle" && picked === undefined && current.actions.length === 1) {
+      // **행동 개수로 판단하지 않는다** — 머리글 줄에 새로고침·턴 종료가 생기면서
+      // `actions.length === 1` 이 더는 성립하지 않아 이 시험이 아무 카드도 내지 못했다.
+      // 직접 낼 수 있는 `play:` 가 없으면 그 카드는 대상 지정이 필요한 것이다.
+      if (current.screen === "battle" && picked === undefined
+        && !current.actions.some(a => a.key.startsWith("play:"))) {
         const needsTarget = current.hand.find(c => c.playable);
         if (needsTarget !== undefined) { picked = needsTarget.key; continue; }
       }
@@ -996,10 +1060,16 @@ test("설명은 보강본의 수치를 보여 준다", () => {
             checked++;
             const card = campaign.cards.find(c => c.id === upgradedCard)!;
             assert.ok(item.name.endsWith("+"), "보강본 이름에 + 가 없다 — " + item.name);
-            assert.ok(item.text.includes(describeAll(card.upgraded)),
+            // 설명 패널도 휴식·보상과 **같은 명사형 줄**을 쓴다 (reviews/0081 F-2).
+            assert.ok(item.text.includes(flatten(nounLines(card.upgraded))),
               upgradedCard + "+: 보강 수치가 아니다 — " + item.text);
-            assert.ok(!item.text.includes(describeAll(card.effects)),
-              upgradedCard + "+: 기본 수치가 섞였다 — " + item.text);
+            assert.ok(item.lines !== undefined && item.lines.length > 0,
+              upgradedCard + "+: 효과 줄이 없다 (평문뿐)");
+            // 기본 수치가 섞이지 않는다. 같은 수치면 비교할 것이 없으므로 건너뛴다.
+            if (flatten(nounLines(card.effects)) !== flatten(nounLines(card.upgraded))) {
+              assert.ok(!item.text.includes(flatten(nounLines(card.effects))),
+                upgradedCard + "+: 기본 수치가 섞였다 — " + item.text);
+            }
             assert.ok(!item.text.includes("보강하면"),
               upgradedCard + "+: 기본 전용 문장이 붙었다 — " + item.text);
           }
@@ -1094,18 +1164,34 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
   const REM = 16;
   const DIGITS = "0123456789.";
 
-  /** text 안 첫 "<수>rem" 의 픽셀 값. */
-  const remPx = (text: string, label: string): number => {
-    const at = text.indexOf("rem");
-    assert.ok(at > 0, label + " 에서 rem 값을 찾지 못했다");
+/**
+   * text 안 첫 "<수>rem" 또는 "<수>px" 의 픽셀 값.
+   *
+   * **넓은 배치의 가로 기하는 px 로 적는다** (reviews/0083 F-10) — 미디어 쿼리의 rem 이
+   * 초기 루트 글꼴로 해석되므로 전환점은 1280px 에 고정되는데, rem 으로 적은 폭만
+   * 사용자 루트 글꼴을 따라 자라서 조작줄이 화면 밖으로 밀려났다. 두 단위를 모두 읽어
+   * **같은 부등식**으로 검사한다. 단위가 섞이지 않는지는 아래 별도 시험이 본다.
+   */
+  const lengthPx = (text: string, label: string): number => {
+    const rem = text.indexOf("rem");
+    const px = text.indexOf("px");
+    const at = rem < 0 ? px : px < 0 ? rem : Math.min(rem, px);
+    assert.ok(at > 0, label + " 에서 길이 값을 찾지 못했다: " + text.slice(0, 60));
     let i = at - 1;
     while (i >= 0 && DIGITS.includes(text.charAt(i))) i--;
     const raw = text.slice(i + 1, at);
-    assert.ok(raw.length > 0, label + " 의 rem 앞에 숫자가 없다");
-    return Number(raw) * REM;
+    assert.ok(raw.length > 0, label + " 의 단위 앞에 숫자가 없다");
+    return Number(raw) * (at === rem ? REM : 1);
   };
 
-  const shellWidth = remPx(cssBlocks(css, ".shell").slice(cssBlocks(css, ".shell").indexOf("max-width")), ".shell");
+  // 넓은 배치가 무대 폭을 따로 정하면 **그 값**이 유효하다.
+  const at80pre = css.indexOf("@media (min-width: 80rem)");
+  assert.ok(at80pre >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
+  const widePre = bodyFrom(css, at80pre);
+  const shellIn = widePre.indexOf(".shell {") >= 0
+    ? widePre.slice(widePre.indexOf(".shell {"), widePre.indexOf("}", widePre.indexOf(".shell {")))
+    : cssBlocks(css, ".shell");
+  const shellWidth = lengthPx(shellIn.slice(shellIn.indexOf("max-width")), ".shell");
   const gutter = 16;
   const stageHalf = shellWidth / 2 - gutter;
 
@@ -1127,11 +1213,11 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
   assert.ok(colsAt >= 0, "열 정의를 찾지 못했다");
   const cols = layout.slice(colsAt, layout.indexOf(";", colsAt));
   assert.ok(cols.includes("100%"), "첫 열이 무대 폭을 그대로 쓰지 않는다 — 본문이 좁아진다");
-  const panel = remPx(cols.slice(cols.indexOf("100%")), "설명 열 폭");
+  const panel = lengthPx(cols.slice(cols.indexOf("100%")), "설명 열 폭");
   const gapAt = layout.indexOf("column-gap:");
   assert.ok(gapAt >= 0, "열 간격을 찾지 못했다");
-  const gap = remPx(layout.slice(gapAt), "열 간격");
-  const barWidth = remPx(bar.slice(bar.indexOf("width:")), "조작 width");
+  const gap = lengthPx(layout.slice(gapAt), "열 간격");
+  const barWidth = lengthPx(bar.slice(bar.indexOf("width:")), "조작 width");
 
   // 세로 스크롤바를 넉넉히 빼고도 들어가야 한다. 기하는 absolute 때와 같다 —
   // 무대 왼쪽 끝 + 무대 폭(=stageHalf*2) + 간격 + 설명 폭 ≤ 화면 폭.
@@ -1155,6 +1241,57 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
   assert.ok(cssBlocks(css, ".layout").includes("display: block"), "기본 배치가 세로 쌓기가 아니다");
 });
 
+
+test("넓은 배치의 가로 기하는 전환점과 같은 단위를 쓴다", () => {
+  // **미디어 쿼리의 `rem` 은 초기 루트 글꼴로 해석된다** — 전환점은 언제나 1280px 다.
+  // 그 안의 가로 기하를 `rem` 으로 적으면 사용자가 루트 글꼴을 키울 때 열 폭과 무대 폭만
+  // 자라서 가로로 넘치고, 왼쪽 여백의 조작줄이 **음수 좌표로 밀려 닿을 수 없다**
+  // (reviews/0083 F-10: 루트 32px 에서 −295.5~24.5px). 두 기준을 맞춘다.
+  //
+  // 세로 상한은 rem 이 맞다 — 빼는 고정비가 전부 rem 이라 함께 커져야 한다
+  // (reviews/0070 F-6). 그래서 **가로만** 본다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const at = css.indexOf("@media (min-width: 80rem)");
+  assert.ok(at >= 0, "넓은 배치 전환점을 찾지 못했다");
+  const wide = bodyFrom(css, at);
+
+  /** 그 선언의 값. 블록 안에서 찾는다. */
+  const valueOf = (selector: string, prop: string) => {
+    const head = wide.indexOf(selector);
+    assert.ok(head >= 0, selector + " 규칙이 넓은 배치에 없다");
+    const block = wide.slice(head, wide.indexOf("}", head));
+    const m = new RegExp(prop + ":\\s*([^;]+);").exec(block);
+    assert.ok(m !== null, selector + " 에 " + prop + " 이 없다");
+    return m![1]!.trim();
+  };
+
+  // 가로 기하 넷은 전부 px 다. rem 이 하나라도 섞이면 기준이 갈라진다.
+  for (const [selector, prop] of [
+    [".shell", "max-width"],
+    [".layout", "grid-template-columns"],
+    [".layout", "column-gap"],
+    [".screen > .topbar", "right"],
+    [".screen > .topbar", "width"],
+  ] as [string, string][]) {
+    const value = valueOf(selector, prop);
+    assert.ok(!/\brem\b/.test(value),
+      `${selector} 의 ${prop} 이 rem 이다 — 루트 글꼴을 키우면 전환점과 어긋난다: ${value}`);
+    assert.match(value, /\d+px/, `${selector} 의 ${prop} 에 px 값이 없다: ${value}`);
+  }
+
+  // 전환점 1280px 에 들어가는 폭인지. 무대 + 간격 + 패널 + 조작줄 + 간격이 넘지 않아야 한다.
+  const px = (v: string) => Number(/(\d+(?:\.\d+)?)px/.exec(v)![1]);
+  const stage = px(valueOf(".shell", "max-width"));
+  const panel = px(valueOf(".layout", "grid-template-columns").split(" ").pop()!);
+  const gap = px(valueOf(".layout", "column-gap"));
+  const bar = px(valueOf(".screen > .topbar", "width"));
+  const barGap = px(/calc\(100% \+ (\d+(?:\.\d+)?)px\)/.exec(valueOf(".screen > .topbar", "right"))![0]
+    .replace("calc(100% + ", "").replace(")", ""));
+  const need = bar + barGap + stage + gap + panel;
+  assert.ok(need <= 1280,
+    `넓은 배치가 전환점보다 넓다: 조작줄 ${bar}+${barGap} + 무대 ${stage} + 간격 ${gap} + 패널 ${panel} = ${need}px > 1280px`);
+});
+
 test("설명 본문 상한이 뷰포트에서 유도된다", () => {
   // **상한은 rem 상수가 아니라 뷰포트에서 유도한 calc 다.**
   // `min(28vh, 8.5rem)` 은 695px 높이에서만 맞았고 600px 에서는 꼬리말 선을 65px 넘었다.
@@ -1174,8 +1311,25 @@ test("설명 본문 상한이 뷰포트에서 유도된다", () => {
   assert.ok(at80 >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
   const wide = css.slice(at80, bodyFrom(css, at80).length + at80);
 
-  const at = wide.indexOf(".layout > .guides .guide-body");
+  // 상한이 **상자별로** 갈라졌다 (오너 10차 판정). 용어 상자가 총량을 쓴다.
+  // **자리가 아니라 이름으로 고른다** (reviews/0081 F-7) — `:nth-child` 는 상자가
+  // 셋이 되거나 순서가 바뀌면 조용히 엉뚱한 상자에 걸린다.
+  assert.ok(!wide.includes(":first-child > .guide-body") && !wide.includes(":nth-child(2)"),
+    "상한이 아직 자리(:nth-child)로 상자를 고른다");
+  // **전환점에 px 하한이 함께 걸려 있다** (reviews/0085 F-10). `80rem` 의 기준은
+  // 브라우저 기본 글꼴이라 기본값이 12px 면 960px 에서 켜지고, 그러면 아래 px 기하가
+  // 들어가지 않아 조작줄이 음수 좌표로 걸친다.
+  assert.ok(css.slice(at80, at80 + 120).includes("(min-width: 1280px)"),
+    "전환점에 px 하한이 없다 — 작은 기본 글꼴에서 너무 일찍 켜진다");
+  const at = wide.indexOf('.layout > .guides > .guide[data-guide="terms"] > .guide-body');
   assert.ok(at >= 0, "여백 배치에 본문 상한 규칙이 없다 — 상한이 뷰포트 기준으로 돌아갔다");
+  // 카드 상자는 **더 낮은 상한**을 받는다 — 용어 상자를 줄이지 않는다는 것이 핵심이다.
+  // "남은 몫" 이 아니다 (reviews/0085 F-7): 빼는 값이 언제나 6rem 하나라 용어가 꽉 차면
+  // 잔여는 0 인데도 카드는 6rem 만 뺀다. 이 시험은 **비대칭만** 보장하지 잔여량을 보장하지 않는다.
+  const secondAt = wide.indexOf('.layout > .guides > .guide[data-guide="cards"] > .guide-body');
+  assert.ok(secondAt >= 0, "카드 상자의 몫을 따로 정하지 않았다 — 둘을 반씩 나누고 있다");
+  const second = wide.slice(secondAt, wide.indexOf("}", secondAt));
+  assert.ok(second.includes("- 6rem"), "둘째 상자가 첫 상자와 같은 몫을 쓴다");
   const rule = wide.slice(at, wide.indexOf("}", at));
   const calcAt = rule.indexOf("calc(");
   assert.ok(calcAt >= 0, "상한이 calc 로 유도되지 않았다 — 짧은 뷰포트를 지키지 못한다");
@@ -1272,8 +1426,17 @@ test("휴식에서 같은 카드는 한 줄만 나온다", () => {
     const row = upgrades.find(a => cardOfAction(a) === many[0])!;
     // 수만 적으면 "4장 중 1장"이 무슨 뜻인지 모른다는 오너 질문이 있었다 (9차 판정).
     // **무엇이 1장인지**까지 말해야 한다.
-    assert.match(row.detail, /덱에 \d+장 있고 그중 1장만 강화된다/,
+    // 10차 판정에서 문구를 "덱에 있는 N장 중 1장만 강화" 로 바꾸고 **첫 줄**에 뒀다.
+    assert.match(row.detail, /덱에 있는 \d+장 중 1장만 강화/,
       "사본 수와 그 뜻을 알려 주지 않는다: " + row.detail);
+    assert.ok(row.lines !== undefined && row.lines.length > 1, "줄이 나뉘지 않았다");
+    assert.ok(row.lines[0]!.some(c => c.accent === true), "사본 수가 강조되지 않았다");
+    // 효과 줄마다 수치가 강조되고 **명사로 끝난다** (오너 10차 판정).
+    for (const line of row.lines.slice(1)) {
+      assert.ok(line.some(c => c.accent === true), "효과 줄에 강조가 없다");
+      const text = line.map(c => c.text).join("");
+      assert.match(text, /(?:부여|회복|해제|입힘|뽑음)$/, "명사로 끝나지 않는다: " + text);
+    }
   }
   // **어느 사본을 고르는지도 못박는다.** 아무 사본이나 고르면 결과는 같지만,
   // 덱 순서상 첫 미강화 사본으로 고정해야 리플레이가 같은 인스턴스를 강화한다 (reviews/0070 F-7).

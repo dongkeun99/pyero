@@ -44,12 +44,35 @@ export type StubNode = {
   querySelectorAll(selector: string): StubNode[];
 };
 
-/** ".a" · "tag" · ".a, .b" 만 지원한다. 그 이상이 필요하면 대역이 아니라 브라우저가 필요하다. */
+/** 한 조각(".a" · "#id" · "tag")이 이 노드에 맞는가. */
+function matchesOne(node: StubNode, part: string): boolean {
+  if (part.startsWith(".")) return node.className.split(" ").includes(part.slice(1));
+  if (part.startsWith("#")) return node.id === part.slice(1);
+  return node.tag === part;
+}
+
+/**
+ * `".a"` · `"tag"` · `".a, .b"` 에 더해 **후손 선택자** `".a .b"` 까지 본다.
+ *
+ * 전에는 한 조각만 해석해서 `".unit--selectable .unit-pick"` 이 **아무것도 찾지 못했다** —
+ * `paint` 의 반환값(초점 대상)이 그 선택자를 쓰는데, 대역에서는 늘 제목이 돌아와
+ * **두 반환을 `title` 로 바꿔도 시험이 통과했다** (reviews/0085 F-1).
+ * 조합·형제 결합자(`>`, `+`, `~`)와 속성 선택자는 여전히 지원하지 않는다 —
+ * 그 이상이 필요하면 대역이 아니라 브라우저가 필요하다.
+ */
 function matches(node: StubNode, selector: string): boolean {
   return selector.split(",").map(s => s.trim()).filter(s => s.length > 0).some(one => {
-    if (one.startsWith(".")) return node.className.split(" ").includes(one.slice(1));
-    if (one.startsWith("#")) return node.id === one.slice(1);
-    return node.tag === one;
+    const parts = one.split(/\s+/).filter(p => p.length > 0);
+    const last = parts[parts.length - 1];
+    if (last === undefined || !matchesOne(node, last)) return false;
+    // 남은 조각은 **조상 중에** 순서대로 있으면 된다 (후손 결합자).
+    let want = parts.length - 2;
+    let up = node.parent;
+    while (want >= 0 && up !== undefined) {
+      if (matchesOne(up, parts[want]!)) want--;
+      up = up.parent;
+    }
+    return want < 0;
   });
 }
 
@@ -123,9 +146,25 @@ export function installDom(): () => void {
   const previous = globals["document"];
   const hadEl = Object.prototype.hasOwnProperty.call(globals, "HTMLElement");
   const previousEl = globals["HTMLElement"];
+  // `askModal` 은 문서에 `keydown` 을 걸고 `activeElement` 를 읽는다. 그것까지 있어야
+  // **확인 상자를 실제로 열고 닫는** 시험을 쓸 수 있다 (reviews/0087 F-8).
+  const listeners: Record<string, ((event: unknown) => void)[]> = {};
   globals["document"] = {
     createElement: (tag: string) => makeNode(tag),
     createTextNode: (text: string) => { const n = makeNode("#text"); n.textContent = text; return n; },
+    /** `announce` 가 쓰는 `#live`. 대역에서는 없는 것으로 둔다(그쪽은 따로 검사한다). */
+    getElementById: () => null,
+    listeners,
+    activeElement: undefined,
+    addEventListener(name: string, fn: (event: unknown) => void) {
+      (listeners[name] ??= []).push(fn);
+    },
+    removeEventListener(name: string, fn: (event: unknown) => void) {
+      const list = listeners[name];
+      if (list === undefined) return;
+      const at = list.indexOf(fn);
+      if (at >= 0) list.splice(at, 1);
+    },
   };
   globals["HTMLElement"] = StubElement;
   return () => {

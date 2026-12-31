@@ -13,8 +13,15 @@
 import { campaign } from "../content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../core/map.ts";
 import { load, save, SaveError } from "../core/save.ts";
-import { announce, askModal, el, paint, type Handlers } from "./dom.ts";
-import { buildView, nextCommandId, undo, undoDepth, type Action } from "./model.ts";
+import { announce, el, paint, toast, type Handlers } from "./dom.ts";
+// **무엇을 물을지 정하는 것은 뷰모델이다** (reviews/0083 F-8). 여기서는 묻고 보내기만 한다 —
+// 이 파일은 부팅 부작용이 있어 시험에서 import 할 수 없고, 판단이 여기 있으면 소스 문자열
+// 검사로밖에 확인할 수 없었다. 그 한계 때문에 "확인 전에 보내는" 변조가 살아남았다.
+import { buildView, nextCommandId, planAct, planPickCard, planPickTarget, runStep,
+  undo, undoDepth, type Action } from "./model.ts";
+// **배선은 별도 파일이다** (reviews/0089 F-8). 이 파일은 import 하는 순간 부팅되므로,
+// 전송 시점·횟수를 보는 시험이 **제품의 연결**을 쓰려면 그것이 따로 있어야 한다.
+import { makeIo } from "./wire.ts";
 
 const BUILD_META = "pyero-build";
 
@@ -214,61 +221,24 @@ function undoOnce(): void {
   render();
 }
 
+/**
+ * 배선이 바깥에 기대는 것들. 실제 DOM·엔진을 물린다.
+ * 시험은 같은 자리에 기록용 대역을 물려 **같은 `makeIo`** 를 지난다 (reviews/0089 F-8).
+ */
+const wire = {
+  host: () => stage(),
+  send: (move: Action["move"]) => { dispatch(move); },
+  render: () => { render(); },
+  setPicked: (card: string | undefined) => { picked = card; },
+  setCloser: (close: (() => void) | undefined) => { closeModal = close; },
+  notify: (host: HTMLElement, message: string) => { toast(host, message); },
+};
+const io = makeIo(wire);
+
 const handlers: Handlers = {
-  onAct: action => {
-    // 전력이 남은 채 턴을 넘기면 한 번 묻는다 (오너 6차 판정).
-    const left = game === undefined ? 0 : buildView(game.snapshot()!, campaign).energyLeft ?? 0;
-    if (action.key === "end" && left > 0) {
-      const host = stage();
-      if (host !== null) {
-        closeModal = askModal(host, {
-          title: "턴 종료 하시겠습니까?",
-          body: [`아직 사용할 수 있는 전력이 ${left} 남아 있습니다.`],
-          cancel: "취소",
-          confirm: "턴 종료",
-        },
-        () => { closeModal = undefined; },
-        () => { closeModal = undefined; dispatch(action.move); });
-        return;
-      }
-    }
-    // 보상 카드는 덱에 **영구히** 들어간다. 한 번 묻는다 (오너 8차 판정).
-    // 건너뛰기와 부품 회수는 묻지 않는다 — 전자는 덱을 바꾸지 않고 후자는 카드가 아니다.
-    if (action.move.type === "reward_pick") {
-      const host = stage();
-      if (host !== null) {
-        closeModal = askModal(host, {
-          title: "카드를 덱에 넣습니다",
-          // 서술격 조사 "입니다" 는 앞말에 붙여 쓴다 (reviews/0070 F-9).
-          // 오너가 적어 준 문구에는 띄어져 있었지만 맞춤법에 맞춰 붙였다.
-          // 줄을 나누고 카드 이름만 굵게·다른 색으로 강조한다 (오너 9차 판정).
-          body: [`선택하신 카드는 ${action.label}입니다.`, "진행하시겠습니까?"],
-          mark: action.label,
-          cancel: "취소",
-          confirm: "진행",
-        },
-        () => { closeModal = undefined; },
-        () => { closeModal = undefined; dispatch(action.move); });
-        return;
-      }
-    }
-    dispatch(action.move);
-  },
-  onPickCard: key => {
-    if (picked === key) { picked = undefined; render(); return; }
-    // 대상 지정이 필요 없는 카드(적이 하나거나 self/all)는 한 번에 실행한다.
-    const snapshot = game?.snapshot();
-    const direct = snapshot === undefined
-      ? undefined
-      : buildView(snapshot, campaign).actions.find(a => a.key === "play:" + key);
-    if (direct !== undefined) { dispatch(direct.move); return; }
-    picked = key;
-    render();
-  },
-  onPickTarget: key => {
-    if (picked === undefined) return;
-    dispatch({ type: "play_card", card: picked, target: key });
-  },
+  onAct: action => { runStep(planAct(action, game?.snapshot(), campaign), io); },
+  onPickCard: key => { runStep(planPickCard(key, picked, game?.snapshot(), campaign), io); },
+  onPickTarget: key => { runStep(planPickTarget(key, picked, game?.snapshot(), campaign), io); },
   onRestart: () => { start(undefined); },
   onUndo: () => { undoOnce(); },
   onToggleGuide: (key, isOpen) => {
@@ -497,7 +467,7 @@ function renderTitle(resumable: boolean): void {
       if (restored === undefined) {
         // 전에는 여기서 **말없이 새 판을 시작**했다. 이어서 하기를 눌렀는데 새 판이 열리면
         // 진행이 사라진 것처럼 보인다 (오너 8차 판정). 타이틀에 남아 사실만 알린다.
-        saveNote = "이어서 할 게임이 없습니다.";
+        saveNote = "이어서 할 게임이 없습니다. 「새로 시작」을 누르세요.";
         renderTitle(saveState() !== "none");
         announce(saveNote);
         return;
