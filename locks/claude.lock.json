@@ -1,16 +1,17 @@
 {
   "actor": "claude",
-  "taskId": "m0-saved-mark-shift",
+  "taskId": "m0-midgame-pressure",
   "paths": [
-    "src/ui/dom.ts",
-    "src/ui/model.ts",
-    "styles/base.css",
-    "tests/ui/paint.test.ts",
+    "src/content/enemies/index.ts",
+    "src/content/campaign.ts",
+    "src/content/text/ko.ts",
+    "tests/content/run.test.ts",
     "locks/claude.lock.json",
-    "reviews/0063-saved-mark-shift-claude.md",
-    "reviews/0065-saved-mark-shift-claude.md",
-    "docs/worklog.md"
+    "reviews/0066-midgame-pressure-claude.md",
+    "reviews/0068-midgame-pressure-claude.md",
+    "docs/worklog.md",
+    "CLAUDE.md"
   ],
-  "createdAt": "2026-12-31T08:00:00Z",
-  "expiresAt": "2027-01-01T08:00:00Z"
+  "createdAt": "2026-12-31T09:00:00Z",
+  "expiresAt": "2027-01-01T09:00:00Z"
 }

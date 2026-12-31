@@ -19,10 +19,17 @@ export const enemies: Enemy[] = [
   },
 
   // 격벽 감시기 — 방벽을 두르고 약화로 플레이어 공격을 깎는다.
+  //
+  // **덧대기는 자기 방벽과 함께 누출을 민다.** 누출은 방벽을 무시하므로
+  // (docs/contracts.md — "누출·과열은 세 보정과 방벽을 모두 무시한다")
+  // 이 적을 상대로 방벽만 쌓아 버티는 것이 공짜가 아니게 된다.
+  // 고치기 전에는 방전체가 죽고 나면 감시기 혼자 남아 턴당 피해 9 가
+  // 플레이어의 턴당 방벽 생산 15 를 넘지 못해 **체력이 한 점도 깎이지 않았다** —
+  // 승패가 이미 정해진 채 시계만 도는 구간이었다 (오너 7차 판정 "보스 전까지 긴장이 없다").
   {
-    id: "warden", hp: 48,
+    id: "warden", hp: 44,
     pattern: { mode: "cycle", actions: [
-      { id: "plate", effects: [guard(8)] },
+      { id: "plate", effects: [guard(4), afflict("leak", 2)] },
       { id: "slam", effects: [swing(9)] },
       { id: "drain", effects: [swing(4), afflict("weak", 1)] },
     ] },
@@ -39,8 +46,13 @@ export const enemies: Enemy[] = [
   },
 
   // 노심 골조 (보스) — HP 50% 이하가 된 뒤 다음 intent 선택부터 2단계로 전환한다 (REQ-25e).
+  //
+  // 체력을 90 → 72 로 내렸다. 중간 구간 압박을 올리면 보스 진입 체력이 같이 내려가
+  // **긴장이 분산되는 게 아니라 보스에 더 쌓인다.** 실측에서 패배의 88% 가 이미 보스였다.
+  // 오너 7차 판정도 "보스 체력에 비해 내 체력이 적다"였다. 둘을 함께 움직여야
+  // 앞 구간이 의미를 갖고 보스는 여전히 이길 수 있다.
   {
-    id: "coreframe", hp: 90,
+    id: "coreframe", hp: 72,
     pattern: { mode: "cycle", actions: [
       { id: "press", effects: [swing(10)] },
       { id: "plating", effects: [guard(10)] },

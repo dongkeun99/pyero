@@ -87,7 +87,7 @@
 
 | 경로 | 책임 |
 |---|---|
-| `src/content/cards/**`, `enemies/**`, `relics/**`, `text/**` | 카드·적·유물 정의와 한국어 문구 |
+| `src/content/**` (`campaign.ts`, `cards/**`, `enemies/**`, `relics/**`, `text/**`) | 캠페인 구성과 카드·적·유물 정의, 한국어 문구 |
 | `src/ui/**`, `index.html`, `styles/**`, `public/**` | 렌더링, 입력, 접근성, 에셋 |
 | `tests/content/**`, `tests/ui/**` | 콘텐츠 무결성·UI 검증 |
 | `README.md`, `docs/user/**`, `LICENSE`, `LICENSE-assets` | 사용자 문서, 라이선스 |
@@ -354,3 +354,5 @@ node scripts/build.mjs      # dist/ 생성
 | D-7 | 공개 저장소 커밋은 GitHub noreply 주소 사용 (`189620776+dongkeun99@users.noreply.github.com`). 오너의 개인 이메일은 저장소에 기록하지 않는다 | 2026-12-27 |
 | D-8 | 라이선스: 코드 MIT + 에셋 CC BY 4.0 | 2026-12-27 |
 | D-9 | 레포를 지금 생성해 기존 `rag-project`와 같은 방식으로 관리 | 2026-12-27 |
+| D-10 | 되돌리기는 **구역 안으로 유지**한다. 맵에서 고른 길은 되돌리지 않는다 — "고른 길은 닫힌다"는 전제(제목 폐로의 중의)와 보스전 긴장을 지킨다 | 2026-12-31 |
+| D-11 | 중간 구간(N2~N5) 압박을 올려 보스 전까지의 무긴장 구간을 없앤다. 보스 체력은 함께 내려 긴장을 분산한다 | 2026-12-31 |

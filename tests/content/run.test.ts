@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Card, Effect } from "../../src/core/types.ts";
+import type { Card, Effect, Pattern } from "../../src/core/types.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { campaign } from "../../src/content/campaign.ts";
 
@@ -90,10 +90,21 @@ const outcome = (seed: number, policy: Policy) => {
 };
 
 // 밸런스 트립와이어용 시드.
-// 이 16시드 실측(고정 정책 reward/heal): **13승 3패** (2026-12-30 방벽 유지 개정 후).
-// 개정 전에는 4승 12패였다 — 같은 시드에서 승률이 25% → 81%로 올랐다.
-// 승률은 시드 집합마다 다르다 — i*7919+13 꼴 40시드는 28%, 1~40 은 38%였다.
-// 전패 확률을 25~40% 승률 구간으로 보면 0.75^16 ≈ 1.0% ~ 0.60^16 ≈ 0.03% 다.
+// 이 16시드 실측(고정 정책 reward/heal): **10승 6패** (2026-12-31 중간 구간 압박 개정 후).
+// 직전에는 13승 3패, 그 전(방벽 유지 개정 전)에는 4승 12패였다.
+//
+// **이 수치는 밸런스 목표가 아니라 변화 감지기다.** 자동 플레이어는 전략이 아니라
+// 재현 가능한 입력 생성기이므로(위 battleStep 주석) 승률의 절대값에 의미를 두지 않는다.
+// 16시드는 표본이 작아 치우친다 — 같은 정책을 200시드로 재면 다음과 같다 (2026-12-31 실측):
+//
+//   정책            16트립    1~200   i*7919+13 계열 200
+//   reward/heal     10 (63%)  63%     57%
+//   rest/heal       12 (75%)  77%     79%
+//   rest/upgrade     5 (31%)  47%     39%
+//
+// 개정 전 reward/heal 은 각각 81% / 72% / 69% 였다. 16시드가 조금 운이 좋은 쪽이다.
+// `rest/upgrade` 가 낮은 것은 봇이 **덱 순서상 첫 미강화 카드**를 아무거나 강화하기
+// 때문이며(위 outsideStep), 강화가 실제로 나쁘다는 근거로 쓰면 안 된다.
 const seeds = [1, 5, 7, 42, 101, 777, 1009, 2027, 4099, 8191, 12345, 20261230, 31337, 65537, 99991, 123457];
 
 test("캠페인이 엔진에 들어가고 시작 상태가 선언과 일치한다", () => {
@@ -128,11 +139,90 @@ test("런이 완주 가능하고 자동으로는 이기지 못하는 판도 있�
   // **변화 감지** — 0 < 승리 < 16 만 보면 4승이 13승이 돼도 울리지 않는다.
   // 실제로 방벽 유지 개정에서 그렇게 지나갔다 (reviews/0052 F-3).
   // 기준값을 박아 두고, 밸런스가 움직이면 **의도한 변경임을 명시하게** 만든다.
-  const expected = 13;
+  const expected = 10;
   assert.equal(wins.length, expected,
     "승률이 기준과 다르다: " + wins.length + "/16 (기준 " + expected + "/16). "
     + "콘텐츠나 규칙을 의도적으로 바꿨다면 이 수치를 갱신하고 리뷰에 사유를 남긴다.");
   for (const r of wins) assert.equal(r.node, "N6", `seed ${r.seed}: 보스 아닌 곳에서 승리`);
+});
+
+test("모든 적이 단계마다 방벽을 무시하는 압박 수단을 가진다", () => {
+  // 승패가 정해진 채 시계만 도는 구간을 막는 **구조적 불변식**이다 (오너 7차 판정).
+  //
+  // 방벽은 일반 공격으로만 깎이고 누출·과열은 방벽을 무시한다
+  // (docs/contracts.md — "누출·과열은 세 보정과 방벽을 모두 무시한다").
+  // 그러므로 우회 수단이 **하나도 없는** 적은 마지막에 혼자 남았을 때,
+  // 플레이어의 턴당 방벽 생산이 그 적의 턴당 피해를 넘기만 하면
+  // **체력을 한 점도 못 깎는다.** 실제로 격벽 감시기가 그랬다 — N4 체력 손실 중앙값 0.
+  // 승률 트립와이어로는 이것을 잡을 수 없다. 승률은 맞으면서 특정 전투만 공짜일 수 있다.
+  // **효과가 있는 압박만 인정한다** (reviews/0067 F-1). 전에는 `kind`·`status` 만 봐서
+  // ⑴ 대상이 `self` 이거나 ⑵ 수량이 0 이어도 통과했다. 둘 다 플레이어를 전혀 압박하지 않는다.
+  // 그리고 **단계마다** 본다. 단계를 뭉쳐 보면 보스 2단계의 과열을 0 으로 만들어도
+  // 1단계 `bleed` 덕에 통과했다 — 실제로 시험 9개가 전부 통과하는 것을 확인했다.
+  const bypass = new Set(["leak", "overheat"]);
+  const presses = (p: Pattern): boolean => p.actions.some(a => a.effects.some(f =>
+    f.kind === "status" && bypass.has(f.status) && f.target === "player" && f.amount > 0));
+  for (const e of campaign.enemies) {
+    assert.ok(presses(e.pattern),
+      `${e.id} 1단계에 방벽을 무시하는 압박이 없다 — 방벽만 쌓으면 공짜가 된다`);
+    if (e.second !== undefined) {
+      assert.ok(presses(e.second.pattern),
+        `${e.id} 2단계에 방벽을 무시하는 압박이 없다 — 2단계가 공짜가 된다`);
+    }
+  }
+});
+
+test("전투마다 체력을 실제로 깎는다 — 공짜 전투가 없다", () => {
+  // 위 불변식의 **실측 짝**이다. 구조가 있어도 수치가 약하면 여전히 공짜가 된다.
+  //
+  // **중앙값 바닥은 쓰지 않는다** (reviews/0067 F-2). 두 방향 모두 틀렸다:
+  //   - 거짓 실패: 정상 콘텐츠인데 시드 177~192 에서는 N1 중앙값이 2 라 바닥 3 에 걸린다.
+  //   - 거짓 통과: 감시기 누출을 0 으로 만들어도 시드 17~32 에서는 N4 중앙값이 3 이라 통과한다.
+  //
+  // 재려는 것은 "대표 손실"이 아니라 **공짜 전투의 빈도**다. 무손실 비율로 바꾸니
+  // 간격이 압도적으로 벌어진다 (2026-12-31 실측, reward/heal):
+  //
+  //   사례                    N1 무손실   N2      N4 무손실    N6
+  //   현행 · 1~64             4/64       0/64    **0/64**     0/60
+  //   현행 · 1~200            9/200      0/200   **0/199**    1/183
+  //   감시기 덧대기 방벽8 복원     4/64       0/64    **31/64**    0/63
+  //   감시기 누출량 0            4/64       0/64    **32/64**    0/63
+  //
+  // 정상은 N4 무손실이 **어느 표본에서도 0** 이고 결함판은 전부 약 50% 다.
+  // N1 은 단일 적이라 잘 막으면 무손실이 정상적으로 나오므로(최대 6.3%) 상한을 25% 로 둔다.
+  // 트립와이어 16시드는 표본이 작아 흔들리므로 **여기서는 고정 64시드**를 쓴다.
+  const sample = Array.from({ length: 64 }, (_, i) => i + 1);
+  const perNode: Record<string, number[]> = {};
+  for (const seed of sample) {
+    const run = createRun(campaign);
+    let serial = 0; const id = () => "c" + ++serial;
+    assert.ok(run.dispatch(startCommand(campaign, seed, id())));
+    let node: string | null = null; let hpIn = 0; let guard = 0;
+    while (guard++ < 10_000) {
+      const s = run.snapshot()!;
+      if (s.screen === "victory" || s.screen === "defeat") break;
+      const here = nodes[s.index]!;
+      if (s.screen === "battle") {
+        if (node !== here) { node = here; hpIn = s.hp; }
+        battleStep(run, s, id);
+        const after = run.snapshot()!;
+        if (after.screen !== "battle" || nodes[after.index] !== here) {
+          (perNode[here] ??= []).push(hpIn - after.hp);
+          node = null;
+        }
+        continue;
+      }
+      outsideStep(run, s, id, { forks: "reward", rest: "heal" });
+    }
+  }
+  // 전투가 있는 노드는 넷이다. 하나라도 빠지면 측정이 잘못된 것이다.
+  assert.deepEqual(Object.keys(perNode).sort(), ["N1", "N2", "N4", "N6"], "전투 노드를 다 재지 못했다");
+  const limit = 0.25;
+  for (const [node, losses] of Object.entries(perNode)) {
+    const free = losses.filter(v => v <= 0).length;
+    assert.ok(free / losses.length <= limit,
+      `${node} 무손실 ${free}/${losses.length} — 승패가 정해진 채 시계만 도는 전투다`);
+  }
 });
 
 test("같은 시드와 같은 정책이면 결과가 같다", () => {

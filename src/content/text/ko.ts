@@ -48,7 +48,7 @@ export const intentText: Record<string, Entry> = {
   strike: { name: "후려치기", text: "곧장 친다." },
   seep: { name: "스미기", text: "누출을 밀어 넣는다." },
   lash: { name: "휘감기", text: "치면서 덮개를 벗긴다." },
-  plate: { name: "덧대기", text: "자기 몸에 판을 두른다." },
+  plate: { name: "덧대기", text: "판을 두르면서 틈으로 누출을 흘린다." },
   slam: { name: "내리찍기", text: "무겁게 내리친다." },
   drain: { name: "빼앗기", text: "치면서 힘을 빼놓는다." },
   spark: { name: "불똥", text: "짧게 튄다." },

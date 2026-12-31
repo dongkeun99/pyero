@@ -6,7 +6,7 @@ import { relics } from "./relics/index.ts";
 // M0 캠페인. 모든 수치는 선언 리터럴이며 엔진 계약(docs/contracts.md)만 조합한다.
 // 밸런스 수치는 조정 대상이다 — 최종 판정은 오너의 직접 플레이다 (CLAUDE.md §6.3).
 export const campaign: Campaign = {
-  contentVersion: "m0-content-v1",
+  contentVersion: "m0-content-v2",
   rules: { energy: 3, draw: 5, threshold: 6, cap: 99 },
   cards,
   enemies,
