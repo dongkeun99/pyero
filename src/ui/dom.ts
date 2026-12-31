@@ -71,12 +71,24 @@ export function askModal(host: HTMLElement, choice: Choice,
   box.append(row);
   veil.append(box);
 
+  // 뒤쪽을 막기 **전에** 부른 자리를 잡아 둔다. inert 를 씌운 뒤에 읽으면
+  // 브라우저가 포커스를 이미 옮긴 뒤일 수 있다 (reviews/0070 F-1).
+  const caller = document.activeElement;
+
   let done = false;
+  /**
+   * 닫기는 **한 곳으로 모은다.** 전에는 Esc 와 배경 클릭이 `close(onCancel)` 을 직접 불러
+   * 배경 복원과 포커스 복귀를 건너뛰었고, 그래서 상자는 사라지는데 뒤쪽이 `inert` 로 남아
+   * **다음 재렌더까지 게임을 조작할 수 없었다** (reviews/0070 F-1). 취소 버튼만 복원 경로를
+   * 지났기 때문에 눈에 띄지 않았다. 이제 모든 경로가 같은 뒷정리를 거친다.
+   */
   const close = (run: () => void) => {
     if (done) return;
     done = true;
     veil.remove();
     document.removeEventListener("keydown", onKey, true);
+    restore();
+    if (caller instanceof HTMLElement && caller.isConnected) caller.focus();
     run();
   };
   function onKey(event: KeyboardEvent): void {
@@ -104,20 +116,14 @@ export function askModal(host: HTMLElement, choice: Choice,
   };
 
   host.append(veil);
-  // 취소하면 부른 자리로 포커스를 돌려준다.
-  const caller = document.activeElement;
   no.focus();
 
-  const finish = (run: () => void) => close(() => {
-    restore();
-    if (caller instanceof HTMLElement && caller.isConnected) caller.focus();
-    run();
-  });
-  no.addEventListener("click", () => finish(onCancel));
-  yes.addEventListener("click", () => finish(onConfirm));
+  // 네 경로(취소·확정·Escape·배경)가 **모두 같은 `close`** 를 지난다. 뒷정리는 그 안에 있다.
+  no.addEventListener("click", () => close(onCancel));
+  yes.addEventListener("click", () => close(onConfirm));
 
   /** 바깥에서 강제로 닫는다. **리스너를 반드시 정리**해야 Tab 이 막히지 않는다. */
-  return () => close(() => { restore(); });
+  return () => close(() => { /* 조용히 닫는다 — 취소도 확정도 아니다 */ });
 }
 
 /** 아래를 가리키는 화살표. 열리면 위를 보도록 CSS 가 돌린다. 장식이라 보조기기에서 숨긴다. */
@@ -224,8 +230,11 @@ function handList(view: View, onPick: (key: string) => void): HTMLElement {
     button.append(el("span", "card-cost", card.cost));
     button.append(el("span", "card-name", card.name + (card.upgraded ? "+" : "")));
     button.append(el("span", "card-detail", card.detail));
-    // Tab 에서 빠지는 disabled 버튼이라 이유를 **화면에도** 적는다.
-    if (!card.playable) item.append(el("p", "card-why", "전력 부족"));
+    // 전력이 모자라면 **화면에는 흐림과 비활성으로만** 말한다 (오너 8차 판정).
+    // 문구를 얹으면 카드 앞면이 좁아지고 비용·전력과 같은 말을 세 번 하게 된다.
+    // 다만 **보조기기에서는 남긴다** — disabled 버튼은 Tab 에서 빠져 색만으로는 이유가 안 간다.
+    // 눈에 보이는 글자는 아니므로 "문구 삭제"와 어긋나지 않는다.
+    if (!card.playable) button.append(el("span", "sr-only", "전력 부족"));
     button.addEventListener("click", () => onPick(card.key));
     item.append(button);
 
@@ -326,6 +335,10 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   head.append(mark);
   root.append(head);
   root.append(el("p", "screen-lead", view.lead));
+  // 종료 화면의 안내는 **버튼보다 위**에 둔다. 아래에 두면 "아래 버튼을 누른다" 가
+  // 가리키는 버튼이 정작 자기 위에 있게 된다 (오너 8차 판정).
+  const terminal = view.screen === "victory" || view.screen === "defeat";
+  if (terminal && view.note !== undefined) root.append(el("p", "screen-note", view.note));
   root.append(meterList(view.meters));
 
   if (view.foes.length > 0) {
@@ -348,14 +361,14 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   if (listed.length > 0) root.append(actionList(listed, handlers.onAct));
 
   if (view.screen === "victory" || view.screen === "defeat") {
-    const again = el("button", "btn btn--primary", "다시 시작");
+    const again = el("button", "btn btn--primary", "다시하기");
     again.type = "button";
     again.addEventListener("click", handlers.onRestart);
     const group = el("div", "actions");
     group.append(again);
     root.append(group);
   }
-  if (view.note !== undefined) root.append(el("p", "screen-note", view.note));
+  if (!terminal && view.note !== undefined) root.append(el("p", "screen-note", view.note));
 
   if (view.guides.length > 0 && handlers.onToggleGuide !== undefined) {
     const layout = el("div", "layout");

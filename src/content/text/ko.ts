@@ -39,9 +39,14 @@ export const enemyText: Record<string, Entry> = {
 };
 
 export const relicText: Record<string, Entry> = {
-  circuit: { name: "잔류 회로", text: "무언가 꺼질 때마다 카드 한 장이 딸려 나온다." },
-  ballast: { name: "평형추", text: "작업을 마칠 때마다 균형을 잡아 준다." },
-  regulator: { name: "조정기", text: "꺼진 것에서 출력을 거둬들인다." },
+  // **수치를 여기 적지 않는다.** 언제 무엇이 일어나는지는 `model.ts` 의 `relicLine` 이
+  // 선언(`src/content/relics/index.ts`)에서 **생성**한다 — 카드 보강본과 같은 방식이다.
+  // 여기 숫자를 박으면 밸런스를 고칠 때 문구만 옛 수치로 남는다(아래 catalog 시험이 막는다).
+  // 남는 것은 **생성할 수 없는 것**뿐이다: 효과가 얼마나 지속되는지와 왜 쓸 만한지.
+  // 부품은 들고만 있으면 저절로 작동한다는 것도 여기 적는다 — 오너가 "어떻게 사용하냐"고 물었다.
+  circuit: { name: "잔류 회로", text: "챙기면 저절로 작동한다. 따로 꺼내 쓰는 조작은 없다. 적을 쓰러뜨릴수록 손이 두꺼워진다." },
+  ballast: { name: "평형추", text: "챙기면 저절로 작동한다. 따로 꺼내 쓰는 조작은 없다. 방벽은 턴이 바뀌어도 쌓이므로 전투가 길어질수록 두꺼워진다." },
+  regulator: { name: "조정기", text: "챙기면 저절로 작동한다. 따로 꺼내 쓰는 조작은 없다. 오른 출력은 그 전투가 끝날 때까지 남아 이후 모든 공격 피해를 늘린다." },
 };
 
 export const intentText: Record<string, Entry> = {
@@ -85,7 +90,7 @@ export const screenText = {
   title: { name: "폐로", text: "닫힌 길로 들어간다." },
   victory: { name: "정지 완료", text: "노심이 식었다." },
   defeat: { name: "작업 중단", text: "여기서 멈춘다." },
-  rest: { name: "휴식", text: "회복하거나 카드 한 장을 보강한다." },
+  rest: { name: "휴식", text: "회복하거나 카드 한 장을 강화한다." },
   reward: { name: "보상", text: "카드 한 장을 고른다." },
   relic: { name: "회수", text: "쓸 만한 것을 하나 챙긴다." },
   map: { name: "경로", text: "다음으로 갈 곳을 고른다." },

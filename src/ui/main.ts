@@ -232,6 +232,24 @@ const handlers: Handlers = {
         return;
       }
     }
+    // 보상 카드는 덱에 **영구히** 들어간다. 한 번 묻는다 (오너 8차 판정).
+    // 건너뛰기와 부품 회수는 묻지 않는다 — 전자는 덱을 바꾸지 않고 후자는 카드가 아니다.
+    if (action.move.type === "reward_pick") {
+      const host = stage();
+      if (host !== null) {
+        closeModal = askModal(host, {
+          title: "카드를 덱에 넣습니다",
+          // 서술격 조사 "입니다" 는 앞말에 붙여 쓴다 (reviews/0070 F-9).
+          // 오너가 적어 준 문구에는 띄어져 있었지만 맞춤법에 맞춰 붙였다.
+          body: `선택하신 카드는 ${action.label}입니다. 진행하시겠습니까?`,
+          cancel: "취소",
+          confirm: "진행",
+        },
+        () => { closeModal = undefined; },
+        () => { closeModal = undefined; dispatch(action.move); });
+        return;
+      }
+    }
     dispatch(action.move);
   },
   onPickCard: key => {
@@ -441,8 +459,11 @@ function renderTitle(resumable: boolean): void {
         return;
       }
       if (restored === undefined) {
-        saveNote = "저장된 진행이 없다. 새로 시작한다.";
-        start(undefined);
+        // 전에는 여기서 **말없이 새 판을 시작**했다. 이어서 하기를 눌렀는데 새 판이 열리면
+        // 진행이 사라진 것처럼 보인다 (오너 8차 판정). 타이틀에 남아 사실만 알린다.
+        saveNote = "이어서 할 게임이 없습니다.";
+        renderTitle(saveState() !== "none");
+        announce(saveNote);
         return;
       }
       saveNote = undefined;

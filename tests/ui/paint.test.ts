@@ -462,3 +462,117 @@ function cssBlocksOf(css: string, selector: string): string {
   }
   return out.join(NEWLINE);
 }
+
+// ── 오너 8차 판정 ────────────────────────────────────────────────
+
+test("전력이 모자란 카드는 문구 없이 흐림과 비활성으로만 말한다", async () => {
+  // **낼 수 없는 카드가 실제로 그려지는 상태를 만들어야 한다.** 턴 1 은 전력이 가득이라
+  // 손패가 전부 playable 이고, 그 상태로는 이 시험이 아무것도 보지 않는다(실제로 그랬다).
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const restore = installDom();
+  let host: StubNode;
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    host = makeNode("div");
+    const base = buildView(game.snapshot()!, campaign);
+    assert.ok(base.hand.length > 0, "손패가 비었다");
+    const broke = { ...base, hand: base.hand.map(c => ({ ...c, playable: false })) };
+    paint(host as never, broke as never, handlers as never, false, undefined, new Set());
+  } finally {
+    restore();
+  }
+  const faces = host.querySelector(".hand")!.querySelectorAll(".card-face");
+  assert.ok(faces.length > 0, "손패가 그려지지 않았다");
+  assert.ok(faces.every(f => f.disabled), "낼 수 없는 카드가 비활성이 아니다");
+  assert.equal(host.querySelectorAll(".card-why").length, 0, "전력 부족 문구가 남아 있다");
+  // **보이는** 글자여야 걸린다. sr-only 는 화면에 나오지 않으므로 남아도 된다.
+  for (const li of host.querySelector(".hand")!.querySelectorAll(".card")) {
+    const visible = li.querySelectorAll("span, p").filter(c => !c.className.includes("sr-only"));
+    const text = visible.map(textOf).join(" ");
+    assert.ok(!text.includes("전력 부족"), "카드에 전력 부족이 보인다: " + text);
+  }
+  // 그래도 보조기기에는 이유가 가야 한다 — disabled 버튼은 Tab 에서 빠진다.
+  assert.ok(faces.every(f => f.querySelectorAll("span").some(c => c.className.includes("sr-only") && textOf(c) === "전력 부족")),
+    "비활성 카드가 보조기기에도 이유를 말하지 않는다");
+  // 흐림은 CSS 가 맡는다.
+  const css = readFileSync("styles/base.css", "utf8");
+  // **흐림이 실제로 걸리는지** 본다 — `:disabled` 가 어딘가 있다는 것만으로는 부족하다
+  // (reviews/0070 F-7: 잠금 opacity 를 1 로 바꿔도 통과했다).
+  const at = css.indexOf(".card--locked");
+  assert.ok(at >= 0, "잠금 상태를 꾸미는 규칙이 없다");
+  const lock = css.slice(at, css.indexOf("}", at));
+  const dim = /opacity:\s*([\d.]+)/.exec(lock);
+  assert.ok(dim !== null, "잠긴 카드를 흐리게 하지 않는다: " + lock);
+  assert.ok(Number(dim[1]) < 0.9, "흐림이 눈에 띄지 않는다: opacity " + dim[1]);
+  // 잠긴 카드에 실제로 그 클래스가 붙어야 한다.
+  for (const li of host.querySelector(".hand")!.querySelectorAll(".card")) {
+    assert.ok(li.className.includes("card--locked"), "잠긴 카드에 잠금 표시가 없다: " + li.className);
+  }
+});
+
+test("종료 화면의 안내는 버튼보다 위에 있다", async () => {
+  // "아래 버튼을 누른다" 가 가리키는 버튼이 정작 자기 위에 있었다 (오너 8차 판정).
+  const game = started(101);
+  const restore = installDom();
+  let host: StubNode;
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    host = makeNode("div");
+    // **안내 문구를 시험이 직접 만들면 model 이 안 만들어도 통과한다** (reviews/0070 F-7).
+    // snapshot 의 screen 만 종료로 바꾸고 **문구는 buildView 가 만들게 둔다.**
+    const ended = buildView({ ...game.snapshot()!, screen: "victory" } as never, campaign);
+    assert.ok(ended.note !== undefined && ended.note.length > 0, "model 이 종료 안내를 만들지 않는다");
+    assert.match(ended.note, /아래/, "안내가 아래 버튼을 가리키지 않는다: " + ended.note);
+    paint(host as never, ended as never, handlers as never, false, undefined, new Set());
+  } finally {
+    restore();
+  }
+  const kids = host.querySelector(".screen")!.children.map(c => c.className);
+  const noteAt = kids.findIndex(c => c.includes("screen-note"));
+  const buttonAt = kids.findIndex(c => c === "actions");
+  assert.ok(noteAt >= 0, "안내가 그려지지 않았다");
+  assert.ok(buttonAt >= 0, "다시하기 버튼이 그려지지 않았다");
+  assert.ok(noteAt < buttonAt, `안내(${noteAt})가 버튼(${buttonAt})보다 아래에 있다`);
+  // 바로 뒤가 lead 여야 한다 — "노심이 식었다." 밑에 붙인다.
+  const leadAt = kids.findIndex(c => c === "screen-lead");
+  assert.equal(noteAt, leadAt + 1, "안내가 머리글 바로 밑에 있지 않다");
+  // 버튼 이름은 다시하기다.
+  const again = host.querySelector(".actions")!.children[0]!;
+  assert.equal(textOf(again), "다시하기", "버튼 이름이 다시하기가 아니다");
+});
+
+test("보상 카드는 넣기 전에 한 번 묻는다", () => {
+  // 덱에 영구히 들어가는데 되돌릴 수 없다 (오너 8차 판정).
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  const at = main.indexOf("onAct:");
+  assert.ok(at >= 0, "onAct 를 찾지 못했다");
+  const body = main.slice(at, main.indexOf(NEWLINE + "  onPickCard:", at));
+  assert.ok(body.includes("reward_pick"), "보상 선택을 가로채지 않는다");
+  assert.ok(body.includes("선택하신 카드는"), "확인 문구가 없다");
+  assert.ok(body.includes("askModal"), "브라우저 confirm 을 쓰거나 모달이 없다");
+  // 취소가 기본이고 진행이 오른쪽이다 (오너 6차 판정과 같은 규칙).
+  const call = body.slice(body.indexOf("reward_pick"));
+  const cancelAt = call.indexOf("cancel: \"취소\"");
+  const confirmAt = call.indexOf("confirm: \"진행\"");
+  assert.ok(cancelAt >= 0 && confirmAt >= 0, "취소·진행 문구를 찾지 못했다");
+  assert.ok(cancelAt < confirmAt, "취소가 왼쪽이 아니다");
+  // **확인 전에 보내면 모달이 장식이 된다.** 분기 안의 첫 dispatch 가 confirm 보다
+  // 앞에 있으면 카드가 먼저 들어가 버린다 — reviews/0070 F-7 이 이 구멍을 재현했다.
+  const firstSend = call.indexOf("dispatch(");
+  assert.ok(firstSend >= 0, "분기 안에서 보내지 않는다");
+  assert.ok(firstSend > confirmAt,
+    "확인 전에 이미 보낸다 — 모달이 장식이 된다 (dispatch " + firstSend + " < confirm " + confirmAt + ")");
+});
+
+test("이어서 할 게임이 없으면 말없이 새 판을 시작하지 않는다", () => {
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  const at = main.indexOf("if (restored === undefined)");
+  assert.ok(at >= 0, "복원 실패 경로를 찾지 못했다");
+  const body = main.slice(at, main.indexOf(NEWLINE + "      }", at));
+  assert.ok(body.includes("이어서 할 게임이 없습니다"), "안내 문구가 없다");
+  assert.ok(!body.includes("start("), "말없이 새 판을 시작한다");
+  assert.ok(body.includes("announce("), "보조기기에 알리지 않는다");
+  // 안내만 적고 다시 그리지 않으면 **화면에 아무 변화가 없다** (reviews/0070 F-7).
+  assert.ok(body.includes("renderTitle("), "안내를 적고도 타이틀을 다시 그리지 않는다");
+});

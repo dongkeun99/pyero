@@ -122,3 +122,34 @@ test("확정은 한 번만 일어난다", async () => {
     assert.deepEqual(seen, ["confirm"], "확정이 두 번 일어났다");
   } finally { restore(); }
 });
+
+test("어떻게 닫든 뒤쪽이 되살아난다", async () => {
+  // **reviews/0070 F-1.** Esc 와 배경 클릭은 `close(onCancel)` 을 직접 불러
+  // `restore()` 를 건너뛰었다. 그러면 모달은 사라지는데 뒤쪽은 `inert` 와
+  // `aria-hidden` 을 쓴 채 남아 **다음 재렌더까지 게임을 조작할 수 없다.**
+  // 취소 버튼만 `finish()` 를 거쳤기 때문에 기존 시험이 이것을 놓쳤다.
+  for (const how of ["취소 버튼", "Escape", "배경 클릭"] as const) {
+    let cancels = 0;
+    let confirms = 0;
+    const { host, behind, keys, restore } = await openModal(() => { cancels++; }, () => { confirms++; });
+    try {
+      assert.equal(behind.inert, true, `${how}: 열렸는데 뒤쪽이 막히지 않았다`);
+      if (how === "취소 버튼") {
+        host.querySelector(".btn--quiet")!.listeners["click"]!.forEach(fn => fn());
+      } else if (how === "Escape") {
+        keys.forEach(fn => fn(keyEvent("Escape")));
+      } else {
+        const veil = host.querySelector(".veil")!;
+        veil.listeners["click"]!.forEach(fn => (fn as unknown as (e: unknown) => void)({ target: veil }));
+      }
+      assert.equal(cancels, 1, `${how}: 취소가 한 번 나지 않았다`);
+      assert.equal(confirms, 0, `${how}: 확정이 났다`);
+      assert.equal(host.querySelector(".veil"), null, `${how}: 상자가 남아 있다`);
+      // **여기가 핵심이다.** 셋 다 뒤쪽을 되돌려야 한다.
+      assert.equal(behind.inert, false, `${how}: 뒤쪽이 inert 로 남아 조작할 수 없다`);
+      assert.equal(behind.getAttribute("aria-hidden"), null,
+        `${how}: 뒤쪽이 보조기기에서 숨겨진 채 남았다`);
+      assert.equal(keys.length, 0, `${how}: keydown 리스너가 남았다`);
+    } finally { restore(); }
+  }
+});

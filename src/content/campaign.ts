@@ -29,13 +29,15 @@ export const campaign: Campaign = {
   healPercent: 30,
 
   // 6노드 고정. N3·N5 두 분기에서 보상과 휴식 중 택일한다 (REQ-31).
+  // **두 분기의 순서를 같게 둔다** — 회수가 먼저, 휴식이 다음이다. 전에는 N5 만 뒤집혀
+  // 있어서 같은 자리의 버튼이 구역마다 다른 곳으로 갔다 (오너 8차 판정).
   // 모든 경로에서 전투는 정확히 4회(일반 3 + 보스 1)다.
   map: [
     { node: "N1", placement: [{ id: "s1", enemy: "seeper" }] },
     { node: "N2", placement: [{ id: "a1", enemy: "arcwisp" }, { id: "s1", enemy: "seeper" }] },
     { node: "N3", choices: ["reward", "rest"] },
     { node: "N4", placement: [{ id: "w1", enemy: "warden" }, { id: "a1", enemy: "arcwisp" }] },
-    { node: "N5", choices: ["rest", "reward"] },
+    { node: "N5", choices: ["reward", "rest"] },
     { node: "N6", placement: [{ id: "k1", enemy: "coreframe" }] },
   ],
 };

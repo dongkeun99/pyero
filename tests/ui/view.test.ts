@@ -5,7 +5,7 @@ import { campaign } from "../../src/content/campaign.ts";
 import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { load, save } from "../../src/core/save.ts";
-import { aimedAll, brief, briefAll, buildView, describe, describeAll, listedActions, nextCommandId, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
+import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, listedActions, nextCommandId, relicLine, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -1139,22 +1139,207 @@ test("설명 본문 상한은 가장 짧은 무대에 맞춰 묶여 있다", () 
   assert.ok(at80 >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
   const wide = css.slice(at80, css.indexOf(NEWLINE + "}" + NEWLINE, at80));
 
+  // **상한은 이제 rem 상수가 아니라 뷰포트에서 유도한 calc 다** (오너 8차 판정에서 넓히며 개정).
+  // `min(28vh, 8.5rem)` 은 695px 높이에서만 맞았고 600px 에서는 둘 다 열었을 때
+  // 꼬리말 선을 65px 넘겼다 — 28vh 항은 뷰포트가 486px 아래여야 비로소 묶이기 때문이다.
+  //
+  // 실측 두 점(600→꼬리말선 542.7 / 695→637.9)에서 기울기 1.00 이므로
+  // 꼬리말선 ≈ 100vh − 57px 이고, 무대 상단 236 과 머리글 둘+간격 100 을 빼면
+  // **본문 총량 ≈ 100vh − 393px** 이다. 그래서 상한은 `A·vh − B` 꼴이어야 하고,
+  // 둘 다 열렸을 때는 총량의 절반(50vh − 196.5 이하), 하나만 열렸을 때는
+  // 총량 전부(100vh − 393 이하)를 넘지 않아야 한다.
+  //
+  // 여기서 **계수와 상수를 직접 꺼내 부등식으로 검사한다.** 첫 rem 만 읽으면
+  // `max(4rem, calc(...))` 의 **바닥**을 상한으로 착각해 거짓 통과한다 (실제로 한 번 그랬다).
+  const calcCap = (rule: string, label: string): { coeff: number; offset: number } => {
+    const at = rule.indexOf("calc(");
+    assert.ok(at >= 0, label + " 가 calc 로 유도되지 않았다 — 짧은 뷰포트를 지키지 못한다");
+    const body = rule.slice(at + 5, rule.indexOf(")", at));
+    // **빼는 양은 rem 이어야 한다.** px 로 빼면 루트 글꼴이 커졌을 때 고정비만 따라 커지고
+    // 빼는 양은 그대로여서 상한이 과대평가된다 (reviews/0070 F-6 실측: 여유 −114.7px).
+    const m = /^\s*([\d.]+)vh\s*-\s*([\d.]+)rem\s*$/.exec(body);
+    assert.ok(m !== null,
+      label + " 의 calc 가 `<수>vh - <수>rem` 꼴이 아니다 (px 로 빼면 글꼴 확대에서 넘친다): " + body);
+    return { coeff: Number(m[1]), offset: Number(m[2]) * REM };
+  };
+
   const at = wide.indexOf(".layout > .guides .guide-body");
   assert.ok(at >= 0, "여백 배치에 본문 상한 규칙이 없다 — 상한이 뷰포트 기준으로 돌아갔다");
   const rule = wide.slice(at, wide.indexOf("}", at));
-  const capAt = rule.indexOf("max-height:");
-  assert.ok(capAt >= 0, "본문 상한에 max-height 가 없다");
-  const cap = remPx(rule.slice(capAt), "본문 상한");
-  assert.ok(cap <= 8.5 * REM,
-    "본문 상한이 실측으로 보증한 8.5rem 을 넘는다: " + cap + "px. " +
-    "키우려면 경로 화면에서 둘 다 펼친 내용 바닥이 꼬리말 선 안에 있는지 다시 재고 " +
-    "그 수치를 reviews 에 남겨라.");
+  assert.ok(rule.includes("max-height:"), "본문 상한에 max-height 가 없다");
+  const both = calcCap(rule, "둘 다 열렸을 때 상한");
+  assert.equal(both.coeff, 50, "둘 다 열리면 총량의 절반이어야 한다");
+  assert.ok(both.offset >= 196.5,
+    `둘 다 열렸을 때 상한이 총량의 절반을 넘는다: 50vh − ${both.offset}px (196.5 이상이어야 한다)`);
 
-  // 더 짧은 뷰포트에서는 `vh` 가 추가로 조여야 한다.
-  assert.ok(rule.slice(capAt).indexOf("vh") > 0, "짧은 뷰포트를 묶는 vh 항이 사라졌다");
+  // 하나만 열렸을 때는 남은 몫까지 쓴다. 그래도 총량은 넘지 못한다.
+  const soloAt = wide.indexOf(".guide[open] ~ .guide[open]");
+  assert.ok(soloAt >= 0, "하나만 열렸을 때를 가려내는 규칙이 없다 — 절반을 버린다");
+  const solo = calcCap(wide.slice(soloAt, wide.indexOf("}", soloAt)), "하나만 열렸을 때 상한");
+  assert.equal(solo.coeff, 100, "하나만 열리면 총량 전부를 쓴다");
+  assert.ok(solo.offset >= 393,
+    `하나만 열렸을 때 상한이 총량을 넘는다: 100vh − ${solo.offset}px (393 이상이어야 한다)`);
+  void remPx;
 
   // 각자 자기 안에서만 스크롤한다 (오너 6차 판정). 바깥 한 칸에 둘을 넣으면 안 된다.
   const base = css.slice(css.indexOf(".guide-body {"));
   assert.ok(base.slice(0, base.indexOf("}")).includes("overflow-y: auto"),
     "본문이 자기 스크롤을 잃었다");
+});
+
+// ── 오너 8차 판정 ────────────────────────────────────────────────
+
+test("두 분기의 선택지 순서가 같다", () => {
+  // N3 는 회수가 먼저, N5 는 휴식이 먼저여서 **같은 자리의 버튼이 구역마다 다른 곳**으로 갔다.
+  // 순서는 캠페인 선언이 정하고 뷰모델이 그대로 따른다 — 선언을 뒤집으면 여기서 걸린다.
+  const forks = campaign.map.filter(n => "choices" in n) as { node: string; choices: string[] }[];
+  assert.equal(forks.length, 2, "분기가 둘이 아니다");
+  assert.deepEqual(forks[1]!.choices, forks[0]!.choices,
+    `분기 순서가 다르다: ${forks[0]!.node}=${forks[0]!.choices} / ${forks[1]!.node}=${forks[1]!.choices}`);
+});
+
+test("휴식에서 같은 카드는 한 줄만 나온다", () => {
+  // 시작 덱에 배기 4장·차폐 4장이 있어 전에는 "배기 강화"가 네 번 나왔다 (오너 8차 판정).
+  // 시드 12 는 **순진한 정책**(받아들여지는 첫 수)으로도 휴식까지 살아남는다.
+  // 전투 정책을 여기 복제하지 않으려고 고른 값이다 — 이 시험이 보려는 것은 전투가 아니다.
+  const { game, id } = fresh(12);
+  let guard = 0;
+  while (guard++ < 5000 && game.snapshot()!.screen !== "rest") {
+    const s = game.snapshot()!;
+    if (s.screen === "victory" || s.screen === "defeat") break;
+    if (s.screen === "map") {
+      const node = campaign.map[s.index]!;
+      const move = "choices" in node
+        ? { type: "map_select" as const, node: node.node, choice: "rest" as const }
+        : { type: "map_select" as const, node: node.node };
+      assert.ok(game.dispatch({ ...move, id: id() }));
+      continue;
+    }
+    // 대상 지정이 필요한 카드는 그대로 넣으면 거부된다. **받아들여지는 첫 수**를 찾는다.
+    let moved = false;
+    for (const candidate of view(game).actions) {
+      if (game.dispatch({ ...candidate.move, id: id() } as RunCommand)) { moved = true; break; }
+    }
+    if (!moved) break;
+  }
+  const snapshot = game.snapshot()!;
+  assert.equal(snapshot.screen, "rest", "휴식 화면에 닿지 못했다");
+  const upgrades = view(game).actions.filter(a => a.move.type === "rest_choose" && a.move.action === "upgrade");
+  assert.ok(upgrades.length > 0, "강화 선택지가 없다");
+
+  // 종류 수와 줄 수가 같아야 한다 — 종류를 줄이는 게 아니라 중복만 지운다.
+  const kinds = new Set(snapshot.deck.filter(d => !d.upgraded).map(d => d.card));
+  assert.equal(upgrades.length, kinds.size,
+    `강화 줄 ${upgrades.length}개 ≠ 미강화 종류 ${kinds.size}개`);
+  assert.equal(new Set(upgrades.map(a => a.label)).size, upgrades.length, "같은 이름이 두 번 나온다");
+
+  // `Move` 는 Omit 분배라 `type` 으로 좁혀지지 않는다. 읽을 자리만 좁게 못박는다.
+  const cardOfAction = (a: Action): string | undefined => {
+    const mv = a.move as { type: string; action?: string; card?: string };
+    if (mv.type !== "rest_choose" || mv.action !== "upgrade" || mv.card === undefined) return undefined;
+    return snapshot.deck.find(d => d.id === mv.card)?.card;
+  };
+
+  // 사본이 여럿이면 그 사실을 적는다. 네 장 중 한 장만 강화된다는 걸 알아야 고른다.
+  const many = [...kinds].filter(c => snapshot.deck.filter(d => d.card === c && !d.upgraded).length > 1);
+  if (many.length > 0) {
+    const row = upgrades.find(a => cardOfAction(a) === many[0])!;
+    assert.match(row.detail, /\d+장 중 1장/, "사본 수를 알려 주지 않는다: " + row.detail);
+  }
+  // **어느 사본을 고르는지도 못박는다.** 아무 사본이나 고르면 결과는 같지만,
+  // 덱 순서상 첫 미강화 사본으로 고정해야 리플레이가 같은 인스턴스를 강화한다 (reviews/0070 F-7).
+  for (const a of upgrades) {
+    const card = cardOfAction(a);
+    assert.ok(card !== undefined, "강화 선택지가 카드를 가리키지 않는다");
+    const first = snapshot.deck.find(d => d.card === card && !d.upgraded)!;
+    const mv = a.move as { card?: string };
+    assert.equal(mv.card, first.id, `${card}: 첫 미강화 사본이 아닌 ${mv.card} 를 고른다 (기대 ${first.id})`);
+  }
+  // 강화라는 말을 쓴다 (오너 8차 판정: 보강 → 강화).
+  for (const a of upgrades) assert.ok(a.label.endsWith(" 강화"), "강화가 아닌 말이 쓰였다: " + a.label);
+  assert.ok(!view(game).note?.includes("보강"), "안내에 옛 말이 남아 있다");
+});
+
+test("교전 계기판에는 전력과 턴만 남는다", () => {
+  // 작업자 카드가 체력 막대와 방벽을 이미 보여 준다. 같은 수를 두 곳에 두지 않는다.
+  const { game, id } = fresh(101);
+  let guard = 0;
+  while (guard++ < 400 && game.snapshot()!.screen !== "battle") {
+    const next = view(game).actions[0];
+    if (next === undefined) break;
+    game.dispatch({ ...next.move, id: id() } as RunCommand);
+  }
+  assert.equal(game.snapshot()!.screen, "battle", "교전에 닿지 못했다");
+  const current = view(game);
+  assert.deepEqual(current.meters.map(m => m.label), ["전력", "턴"],
+    "교전 계기판이 전력·턴 둘이 아니다: " + current.meters.map(m => m.label).join(","));
+  // 체력과 방벽은 작업자 카드에 남아 있어야 한다 — 지운 게 아니라 옮긴 것이다.
+  assert.ok(current.you !== undefined, "작업자가 없다");
+  assert.match(current.you.hp, /\d+ \/ \d+/, "작업자 카드에 체력이 없다");
+  assert.equal(typeof current.you.barrier, "number", "작업자 카드에 방벽이 없다");
+  // 교전 밖에서는 체력이 그대로 있어야 한다 (보상 화면 기준).
+  const outside = buildView({ ...game.snapshot()!, screen: "reward", options: [] } as never, campaign);
+  assert.ok(outside.meters.some(m => m.label === "체력"), "교전 밖에서 체력이 사라졌다");
+});
+
+test("전체 대상 카드는 앞면에서 전체라고 말한다", () => {
+  // "피해 4" 와 "전체 피해 4" 가 똑같이 보이면 비용 2 를 왜 내는지 읽히지 않는다.
+  for (const card of campaign.cards) {
+    const line = briefAimedAll(card.effects);
+    const hasAll = card.effects.some(e => e.kind !== "draw" && e.target === "all");
+    assert.equal(line.includes("전체"), hasAll,
+      `${card.id} 앞면 표기가 대상과 어긋난다: "${line}" (전체 대상 ${hasAll})`);
+  }
+  // 단일 대상은 방향을 적지 않는다 — 손패 대부분이 그쪽이라 군더더기가 된다.
+  const vent = campaign.cards.find(c => c.id === "vent")!;
+  assert.equal(briefAimedAll(vent.effects), brief(vent.effects[0]!), "단일 대상에 방향이 붙었다");
+
+  // **helper 만 보면 손패가 그것을 안 써도 통과한다** (reviews/0070 F-7, reviews/0046 F-6 과 같은 종류).
+  // 시작 덱에 전체 대상 카드가 없으므로 손패의 한 장을 일소로 바꿔 **실제 표시**를 본다.
+  const { game, id } = fresh(101);
+  let guard = 0;
+  while (guard++ < 400 && game.snapshot()!.screen !== "battle") {
+    const next = view(game).actions[0];
+    if (next === undefined) break;
+    game.dispatch({ ...next.move, id: id() } as RunCommand);
+  }
+  const live = game.snapshot()!;
+  assert.equal(live.screen, "battle", "교전에 닿지 못했다");
+  const held = live.battle!.zones.hand[0]!;
+  const swapped = {
+    ...live,
+    battle: { ...live.battle!, deck: live.battle!.deck.map(d => d.id === held ? { ...d, card: "sweep" } : d) },
+  };
+  const face = buildView(swapped as never, campaign).hand.find(h => h.key === held);
+  assert.ok(face !== undefined, "바꿔 끼운 카드가 손패에 없다");
+  const sweep = campaign.cards.find(c => c.id === "sweep")!;
+  assert.equal(face.detail, briefAimedAll(sweep.effects), "손패 표시가 전체 표기를 쓰지 않는다");
+  assert.notEqual(face.detail, briefAll(sweep.effects), "손패가 아직 방향 없는 표기를 쓴다");
+  assert.match(face.detail, /전체/, "손패에 전체가 보이지 않는다: " + face.detail);
+});
+
+test("부품 설명이 선언에서 생성되고 용어 설명에 들어간다", () => {
+  // 오너 8차 판정: "평형추와 조정기가 뭔가요. 어디서 어떻게 사용되는 건가요."
+  for (const id of [campaign.startingRelic, ...campaign.relicPool]) {
+    const line = relicLine(campaign, id);
+    const relic = campaign.relics.find(r => r.id === id)!;
+    // 언제 터지는지와 무엇이 일어나는지가 **둘 다** 있어야 한다.
+    assert.match(line, /때마다/, `${id}: 언제 작동하는지 말하지 않는다 — ${line}`);
+    // **부분 문자열로 보면 3 이 "30" 안에서 맞는다** (reviews/0070 F-7).
+    // 선언에서 만든 문장과 **통째로** 대조한다 — 문구에 수치를 손으로 적으면 여기서 깨진다.
+    for (const t of relic.triggers) {
+      assert.ok(line.includes(describeAll(t.effects)),
+        `${id}: 선언에서 만든 문장이 설명에 없다.${NEWLINE}  기대 조각: ${describeAll(t.effects)}${NEWLINE}  실제: ${line}`);
+    }
+    // 따로 꺼내 쓰는 조작이 없다는 것도 말해야 한다.
+    assert.match(line, /저절로 작동한다/, `${id}: 쓰는 법을 말하지 않는다 — ${line}`);
+  }
+  // 용어 설명에서 **언제든** 찾을 수 있어야 한다. 들고 있지 않아도 나온다.
+  const { game } = fresh(101);
+  const terms = view(game).guides.find(g => g.key === "terms");
+  assert.ok(terms !== undefined, "용어 설명이 없다");
+  for (const id of [campaign.startingRelic, ...campaign.relicPool]) {
+    const name = relicText[id]!.name;
+    assert.ok(terms.items.some(i => i.name === name), `용어 설명에 ${name} 이 없다`);
+  }
 });
