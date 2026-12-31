@@ -1,20 +1,16 @@
 {
   "actor": "claude",
-  "taskId": "m0-ui-feedback6",
+  "taskId": "m0-saved-mark-shift",
   "paths": [
-    "src/ui",
-    "src/content/text/ko.ts",
-    "styles",
-    "index.html",
-    "tests/ui",
-    "tests/content",
-    "docs/design",
+    "src/ui/dom.ts",
+    "src/ui/model.ts",
+    "styles/base.css",
+    "tests/ui/paint.test.ts",
     "locks/claude.lock.json",
-    "reviews/0058-anytime-save-claude.md",
-    "reviews/0060-ui-feedback6-claude.md",
-    "reviews/0062-ui-feedback6-claude.md",
+    "reviews/0063-saved-mark-shift-claude.md",
+    "reviews/0065-saved-mark-shift-claude.md",
     "docs/worklog.md"
   ],
-  "createdAt": "2026-12-31T00:00:00Z",
-  "expiresAt": "2027-01-01T00:00:00Z"
+  "createdAt": "2026-12-31T08:00:00Z",
+  "expiresAt": "2027-01-01T08:00:00Z"
 }

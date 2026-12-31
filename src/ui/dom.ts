@@ -308,17 +308,23 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   title.id = "screen-title";
   // 화면이 통째로 갈리므로 포커스를 받을 자리가 필요하다 (reviews/0034 F-2).
   title.tabIndex = -1;
-  if (handlers.savedMark !== undefined) {
-    // 제목과 한 줄에 둔다. 저장이 언제 일어나는지 플레이어가 볼 수 있어야 한다.
-    const head = el("div", "screen-head");
-    head.append(title);
-    const mark = el("p", "saved-mark", handlers.savedMark);
-    mark.setAttribute("role", "status");
-    head.append(mark);
-    root.append(head);
-  } else {
-    root.append(title);
-  }
+  // 제목과 한 줄에 둔다. 저장이 언제 일어나는지 플레이어가 볼 수 있어야 한다.
+  //
+  // **표시 유무와 무관하게 같은 구조를 그린다.** 전에는 표시가 있을 때만 `.screen-head` 로
+  // 감쌌다. 구조가 바뀌는 것 자체는 실측에서 0px 였고 (reviews/0063 F-1 — `.screen` 이 이미
+  // flex 라 상쇄될 margin 이 없다) 밀림 12.67px 은 전부 `.saved-mark` 의 UA 기본 margin 에서
+  // 나왔다. 그래도 구조를 고정하는 이유는 **대역에서 검증 가능한 불변식**이 되기 때문이다 —
+  // 레이아웃을 모르는 node 시험도 "표시 유무로 트리가 달라지지 않는다"는 잡을 수 있다.
+  //
+  // 빈 `role="status"` 를 늘 두는 것이 낭독을 보장하지는 **않는다.** 아래 `replaceChildren` 이
+  // 화면을 통째로 갈아 이 노드도 매번 새로 만들어지기 때문이다 (reviews/0064 F-2).
+  // 낭독을 보장하려면 `index.html` 의 살아 있는 `#live` 로 보내야 한다 — 이번 범위 밖이다.
+  const head = el("div", "screen-head");
+  head.append(title);
+  const mark = el("p", "saved-mark", handlers.savedMark ?? "");
+  mark.setAttribute("role", "status");
+  head.append(mark);
+  root.append(head);
   root.append(el("p", "screen-lead", view.lead));
   root.append(meterList(view.meters));
 

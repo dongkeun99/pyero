@@ -98,7 +98,8 @@ export type Guide = {
 
 export type UiState = { readonly picked?: string };
 
-const SCREEN: Record<Snapshot["screen"], { title: string; lead: string }> = {
+/** 화면별 머리글. 제목 길이는 `tests/ui/paint.test.ts` 가 묶는다 (저장 표시 줄바꿈). */
+export const SCREEN: Record<Snapshot["screen"], { title: string; lead: string }> = {
   map: { title: "경로", lead: "다음으로 갈 곳을 고른다. 고른 길은 닫힌다." },
   battle: { title: "교전", lead: "전력을 배분해 설비를 멈춘다." },
   reward: { title: "보상", lead: "카드 한 장을 덱에 넣는다." },

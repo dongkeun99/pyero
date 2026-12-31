@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { campaign } from "../../src/content/campaign.ts";
 import { createRun, startCommand, type RunCommand } from "../../src/core/map.ts";
 import { installDom, makeNode, textOf, type StubNode } from "./dom-stub.ts";
-import { buildView, nextCommandId } from "../../src/ui/model.ts";
+import { buildView, nextCommandId, SCREEN } from "../../src/ui/model.ts";
 
 const NEWLINE = String.fromCharCode(10);
 
@@ -36,6 +36,28 @@ async function render(game: Game, open: ReadonlySet<string> = new Set()): Promis
   } finally {
     restore();
   }
+}
+
+/** 핸들러를 바꿔 가며 그린다. 표시 유무처럼 **그리는 조건**을 비교할 때 쓴다. */
+async function renderWith(game: Game, extra: Record<string, unknown>): Promise<StubNode> {
+  const restore = installDom();
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    const host = makeNode("div");
+    const view = buildView(game.snapshot()!, campaign);
+    paint(host as never, view as never, { ...handlers, ...extra } as never, false, undefined, new Set());
+    return host;
+  } finally {
+    restore();
+  }
+}
+
+/** 글자를 뺀 **구조만** 적는다. 같은 구조면 같은 문자열이 나온다. */
+function shapeOf(node: StubNode): string {
+  const cls = node.className === "" ? "" : "." + node.className.trim().split(/\s+/).join(".");
+  const self = node.tag + cls;
+  if (node.children.length === 0) return self;
+  return `${self}(${node.children.map(shapeOf).join(",")})`;
 }
 
 function started(seed: number): Game {
@@ -278,6 +300,74 @@ test("저장됨은 마지막 시도가 성공했을 때만 뜬다", () => {
   assert.ok(main.includes("markTimer"), "표시 만료를 예약하지 않는다");
 });
 
+test("저장 표시가 떠도 화면 구조가 그대로다", async () => {
+  // 표시 유무로 구조가 바뀌면 **그것만으로** 아래 내용이 밀린다 (오너 7차 판정).
+  // 대역은 레이아웃을 모르므로 여기서는 구조가 고정됐는지까지만 본다.
+  // 실제 밀림 0px 은 브라우저 실측 몫이다 (reviews/0063 측정표).
+  const game = started(101);
+  assert.ok(toBattle(game), "교전까지 가지 못했다");
+  const quiet = await renderWith(game, {});
+  const loud = await renderWith(game, { savedMark: "저장됨" });
+  assert.equal(shapeOf(loud), shapeOf(quiet), "표시 유무로 구조가 바뀐다");
+
+  // 구조가 고정됐다는 것은 **표시가 없을 때도 자리가 있다**는 뜻이다.
+  assert.ok(quiet.querySelector(".screen-head") !== null, "표시가 없으면 제목 머리가 사라진다");
+  const slot = quiet.querySelector(".saved-mark");
+  assert.ok(slot !== null, "표시 자리가 비는 게 아니라 아예 없다");
+  assert.equal(textOf(slot), "", "표시가 없어야 할 때 글자가 남아 있다");
+  // 읽는 쪽은 영역이 먼저 있고 내용이 나중에 바뀌어야 변화를 알아챈다.
+  assert.equal(slot.getAttribute("role"), "status", "빈 자리가 live region 이 아니다");
+  assert.equal(textOf(loud.querySelector(".saved-mark")!), "저장됨", "표시 글자가 다르다");
+
+  // 제목은 여전히 aria-labelledby 가 가리키는 자리여야 한다.
+  assert.equal(quiet.querySelector(".screen-title")?.id, "screen-title", "제목 id 가 바뀌었다");
+});
+
+test("저장 표시가 제목 줄 높이를 키우지 않는다", () => {
+  // flex 안에서는 margin 이 collapse 되지 않는다. `<p>` 의 UA 기본 margin(상하 1em)을
+  // 남기면 margin-box 가 제목 줄상자 밖으로 나가 줄 높이가 커진다 — 밀림의 실제 원인이다.
+  //
+  // **문자열 포함 검사로는 안 된다** (reviews/0064 F-1). `margin: 0 0 1em auto` 는
+  // `margin: 0` 을 포함하지만 아래 여백이 살아 있고, 주석 안의 `auto` 도 정렬 근거로 세어진다.
+  // 그래서 주석을 걷어내고 **선언을 파싱해 실제 값**을 본다.
+  const css = readFileSync("styles/base.css", "utf8");
+  const decls = soleRuleFor(css, ".saved-mark");
+
+  // margin 축약을 1~4값 규칙으로 펼쳐 상·하가 정말 0 인지 본다.
+  const box = marginOf(decls);
+  assert.equal(box.top, "0", `위 margin 이 ${box.top} 다 — 제목 줄상자를 넘는다`);
+  assert.equal(box.bottom, "0", `아래 margin 이 ${box.bottom} 다 — 제목 줄상자를 넘는다`);
+  // 오른쪽 끝 정렬은 유지한다. 주석이 아니라 **선언**에서 확인한다.
+  assert.equal(box.left, "auto", `왼쪽 margin 이 ${box.left} 라 오른쪽 끝으로 밀리지 않는다`);
+
+  // 줄 높이와 글자 크기도 묶는다. 둘 중 하나만 커져도 머리 줄이 커진다.
+  assert.equal(decls["line-height"], "1.6", "줄 높이가 본문과 다르다");
+  const size = /^([\d.]+)rem$/.exec(decls["font-size"] ?? "");
+  assert.ok(size !== null, `표시 글자 크기가 rem 이 아니다 (${decls["font-size"]})`);
+  const titleSize = /^([\d.]+)rem$/.exec(soleRuleFor(css, ".screen-title")["font-size"] ?? "");
+  assert.ok(titleSize !== null, "제목 글자 크기를 찾지 못했다");
+  assert.ok(Number(size[1]) < Number(titleSize[1]), "표시가 제목보다 커 줄 높이를 키운다");
+});
+
+test("화면 제목이 저장 표시와 한 줄에 들어갈 만큼 짧다", () => {
+  // `.screen-head` 는 `flex-wrap: wrap` 이라 제목이 길면 표시가 **다음 줄로 넘어가고**,
+  // 그러면 머리 높이가 한 줄만큼 커져 밀림이 되살아난다. 실측(320px, 2026-12-31):
+  // 11자부터 33px 밀렸고, 10자까지는 0px 였다. 현재 가장 긴 제목은 "정지 완료" 5자다.
+  // 여기서 8자로 묶어 두 방향 모두 여유를 남긴다. 제목을 늘리려면 이 수를 올리기 전에
+  // 브라우저에서 밀림을 다시 재야 한다 — node 대역은 글자 폭을 모른다.
+  // **소스 정규식으로 읽지 않는다** (reviews/0064 F-3). `title: "12345" + "678901"` 처럼
+  // 식으로 쓰면 정규식은 앞 조각만 보고 통과한다. 런타임 값을 직접 본다.
+  const screens: (keyof typeof SCREEN)[] =
+    ["map", "battle", "reward", "relic", "rest", "victory", "defeat"];
+  // 화면을 빠뜨리면 여기서 걸린다. `Record` 라 새 화면이 생기면 키도 늘어난다.
+  assert.deepEqual(Object.keys(SCREEN).sort(), [...screens].sort(), "화면 머리글 표의 칸이 다르다");
+  for (const key of screens) {
+    const one = SCREEN[key].title;
+    assert.ok(one.length > 0, `${key} 제목이 비었다`);
+    assert.ok(one.length <= 8, `${key} 제목 "${one}" 이 ${one.length}자다 — 표시가 다음 줄로 넘어간다`);
+  }
+});
+
 test("설명 두 상자는 바깥 스크롤을 공유하지 않는다", () => {
   // 바깥에 스크롤이 있으면 용어 설명을 내리다 카드 설명 버튼이 같은 칸에서 따라 나온다.
   const css = readFileSync("styles/base.css", "utf8");
@@ -293,6 +383,67 @@ test("이어서 하기 라는 이름을 쓴다", () => {
   assert.ok(main.includes("\"이어서 하기\""), "버튼 이름이 다르다");
   assert.ok(!main.includes("\"이어서 작업\""), "옛 이름이 남아 있다");
 });
+
+/**
+ * 그 선택자를 쓰는 규칙이 **저장소 전체에 하나뿐인지** 확인하고 선언을 파싱해 돌려준다.
+ *
+ * 블록을 이어 붙이는 `cssBlocksOf` 로는 **뒤에서 다시 선언해 값을 덮는 경우**를 구별할 수
+ * 없다 (reviews/0064 F-1). 미디어쿼리 안의 재선언도 마찬가지다. 그래서 규칙이 둘 이상이면
+ * 그 자체를 결함으로 본다 — 하나면 우선순위를 따질 필요가 없다.
+ * 같은 블록 안의 중복 선언은 CSS 대로 **뒤가 이긴다.**
+ */
+function soleRuleFor(css: string, selector: string): Record<string, string> {
+  // 주석을 먼저 걷는다. 주석 안의 글자가 근거로 세어지면 안 된다.
+  const bare = css.replace(/\/\*[\s\S]*?\*\//g, "");
+  const found: string[] = [];
+  const re = /([^{}]+)\{([^{}]*)\}/g;
+  for (let m = re.exec(bare); m !== null; m = re.exec(bare)) {
+    const heads = (m[1] ?? "").split(",").map(s => s.trim());
+    // `.saved-mark` 와 `.saved-mark:hover` 는 다른 규칙이다. 정확히 일치하는 것만 센다.
+    if (heads.includes(selector)) found.push(m[2] ?? "");
+  }
+  assert.equal(found.length, 1, `${selector} 규칙이 ${found.length}개다 — 뒤에서 값을 덮을 수 있다`);
+  const out: Record<string, string> = {};
+  for (const one of (found[0] ?? "").split(";")) {
+    const at = one.indexOf(":");
+    if (at < 0) continue;
+    out[one.slice(0, at).trim()] = one.slice(at + 1).trim();
+  }
+  return out;
+}
+
+/**
+ * margin 축약과 낱개 선언을 합쳐 네 변의 실제 값을 낸다. 1~4값 규칙을 그대로 따른다.
+ *
+ * **미선언을 `0` 으로 보지 않는다.** `<p>` 의 UA 기본값은 `1em 0` 이므로 "이 규칙이 아무것도
+ * 적지 않았다"는 곧 "상하 1em 이 살아 있다"는 뜻이다 — 이번 밀림의 원인 그 자체다.
+ * 초기값을 0 으로 두면 `margin-left: auto` 만 남긴 변조가 거짓 통과한다 (reviews/0064 F-1).
+ */
+const UNSET = "(미선언)";
+function marginOf(decls: Record<string, string>): Record<"top" | "right" | "bottom" | "left", string> {
+  const box = { top: UNSET, right: UNSET, bottom: UNSET, left: UNSET };
+  const short = decls["margin"];
+  if (short !== undefined) {
+    const v = short.split(/\s+/).filter(s => s.length > 0);
+    const [a, b, c, d] = [v[0] ?? UNSET, v[1], v[2], v[3]];
+    box.top = a;
+    box.right = b ?? a;
+    box.bottom = c ?? a;
+    box.left = d ?? b ?? a;
+  }
+  // 낱개·논리 선언이 축약 뒤에 오면 그것이 이긴다. 되살리는 경로를 빠짐없이 본다.
+  const block = decls["margin-block"];
+  if (block !== undefined) {
+    const v = block.split(/\s+/).filter(s => s.length > 0);
+    box.top = v[0] ?? box.top;
+    box.bottom = v[1] ?? v[0] ?? box.bottom;
+  }
+  box.top = decls["margin-top"] ?? decls["margin-block-start"] ?? box.top;
+  box.bottom = decls["margin-bottom"] ?? decls["margin-block-end"] ?? box.bottom;
+  box.left = decls["margin-left"] ?? decls["margin-inline-start"] ?? box.left;
+  box.right = decls["margin-right"] ?? decls["margin-inline-end"] ?? box.right;
+  return box;
+}
 
 /** 그 선택자의 모든 블록을 이어 붙인다. */
 function cssBlocksOf(css: string, selector: string): string {

@@ -620,8 +620,15 @@ body {
 /* 저장 표시 — 교전 제목 오른쪽 */
 .screen-head { display: flex; align-items: baseline; gap: 0.75rem; flex-wrap: wrap; }
 .saved-mark {
-  margin-left: auto;
+  /* `<p>` 의 UA 기본 margin(상하 1em)을 **반드시** 지운다. flex 안에서는 margin 이
+     collapse 되지 않으므로 margin-box 가 제목의 줄상자 밖으로 삐져나가 줄 높이를
+     키운다 — 표시가 뜰 때마다 아래 내용이 밀렸던 원인이다 (오너 7차 판정).
+     `margin-left: auto` 로 오른쪽 끝에 붙이는 것은 유지한다. */
+  margin: 0 0 0 auto;
   color: var(--coolant);
   font-size: 0.82rem;
+  /* 줄 높이도 묶는다. 글자가 제목(1.35rem)보다 작으므로 baseline 정렬에서 제목의
+     줄상자 안에 들어간다 — 이것이 밀림 0px 의 근거다. */
+  line-height: 1.6;
   font-family: var(--font-num);
 }
