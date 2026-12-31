@@ -1,6 +1,6 @@
 {
-  "engineVersion": "m0-2b-v3",
-  "rngVersion": "mulberry32-fnv32-v2",
+  "engineVersion": "m0-2b-v4",
+  "rngVersion": "mulberry32-fnv32-v3",
   "contentVersion": "run-test-v1",
   "commands": [
     {
@@ -153,7 +153,11 @@
       "draws": 0
     },
     "combat": {
-      "state": 3387974952,
+      "state": 2820080479,
+      "draws": 0
+    },
+    "intent": {
+      "state": 3741252758,
       "draws": 5
     },
     "reward": {
@@ -168,176 +172,963 @@
   "turns": [
     {
       "turn": 1,
-      "hash": "8ecbf8b4ed13def0"
+      "hash": "2e8e7e9aef2b46d7"
     },
     {
       "turn": 1,
-      "hash": "9c34309c49527769"
+      "hash": "0e721ed8cf3baafe"
     },
     {
       "turn": 2,
-      "hash": "f039d94ae66e25f1"
+      "hash": "48c10a2f8cdef050"
     },
     {
       "turn": 1,
-      "hash": "c4b9157bfa4935db"
+      "hash": "417b1c452c51557d"
     },
     {
       "turn": 1,
-      "hash": "e43ca2e26e2b307f"
+      "hash": "67e39f8fe23e4584"
     }
   ],
-  "finalHash": "c41f44eda2211237",
   "trace": [
-    {"turn":0,"event":"command:accepted","type":"run_start","id":"start"},
-    {"turn":0,"event":"command:accepted","type":"map_select","id":"N1"},
-    {"turn":1,"event":"phase:enter","phase":"combat_start"},
-    {"turn":1,"event":"zone:shuffle","from":"deck","count":10,"rng":"shuffle","draws":9},
-    {"turn":1,"event":"intent:set","actor":"unitA","intent":"light","draws":1},
-    {"turn":1,"event":"phase:exit","phase":"combat_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_start"},
-    {"turn":1,"event":"energy:reset","energy":3},
-    {"turn":1,"event":"zone:move","card":"c06","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c01","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c10","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c05","from":"draw","to":"hand"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_action"},
-    {"turn":1,"event":"screen","screen":"battle","index":0,"options":"[]"},
-    {"turn":1,"event":"command:accepted","type":"play_card","id":"pN1"},
-    {"turn":1,"event":"energy:pay","cost":2,"energy":1},
-    {"turn":1,"event":"zone:move","card":"c06","from":"hand","to":"resolving"},
-    {"turn":1,"event":"damage:dealt","source":"c06","target":"unitA","damage":20,"absorbed":0,"before":17,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"unitA","cause":"c06"},
-    {"turn":1,"event":"queue:drained","pending":0},
-    {"turn":1,"event":"zone:move","card":"c06","from":"resolving","to":"exhaust"},
-    {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
-    {"turn":1,"event":"phase:exit","phase":"player_action"},
-    {"turn":1,"event":"combat:end","result":"victory"},
-    {"turn":0,"event":"screen","screen":"reward","index":0,"options":"[\"three\",\"one\",\"two\"]"},
-    {"turn":0,"event":"command:accepted","type":"reward_skip","id":"sN1"},
-    {"turn":0,"event":"screen","screen":"map","index":1,"options":"[]"},
-    {"turn":0,"event":"command:accepted","type":"map_select","id":"N2"},
-    {"turn":1,"event":"phase:enter","phase":"combat_start"},
-    {"turn":1,"event":"zone:shuffle","from":"deck","count":10,"rng":"shuffle","draws":18},
-    {"turn":1,"event":"intent:set","actor":"unitA","intent":"light","draws":2},
-    {"turn":1,"event":"phase:exit","phase":"combat_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_start"},
-    {"turn":1,"event":"energy:reset","energy":3},
-    {"turn":1,"event":"zone:move","card":"c03","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c02","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c01","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c08","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c05","from":"draw","to":"hand"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_action"},
-    {"turn":1,"event":"screen","screen":"battle","index":1,"options":"[]"},
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c03","from":"hand","to":"discard"},
-    {"turn":1,"event":"zone:move","card":"c02","from":"hand","to":"discard"},
-    {"turn":1,"event":"zone:move","card":"c01","from":"hand","to":"discard"},
-    {"turn":1,"event":"zone:move","card":"c08","from":"hand","to":"discard"},
-    {"turn":1,"event":"zone:move","card":"c05","from":"hand","to":"discard"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"},
-    {"turn":1,"event":"phase:exit","phase":"enemy_turn_start"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_action"},
-    {"turn":1,"event":"damage:dealt","source":"unitA","target":"player","damage":3,"absorbed":0,"before":31,"after":28},
-    {"turn":1,"event":"queue:drained","pending":0},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"enemy_action"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_end"},
-    {"turn":1,"event":"intent:set","actor":"unitA","intent":"heavy","draws":3},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"enemy_turn_end"},
-    {"turn":2,"event":"phase:enter","phase":"player_turn_start"},
-    {"turn":2,"event":"energy:reset","energy":3},
-    {"turn":2,"event":"zone:move","card":"c10","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c04","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c06","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
-    {"turn":2,"event":"zone:move","card":"c07","from":"draw","to":"hand"},
-    {"turn":2,"event":"phase:exit","phase":"player_turn_start"},
-    {"turn":2,"event":"phase:enter","phase":"player_action"},
-    {"turn":2,"event":"command:accepted","type":"play_card","id":"pN2"},
-    {"turn":2,"event":"energy:pay","cost":2,"energy":1},
-    {"turn":2,"event":"zone:move","card":"c10","from":"hand","to":"resolving"},
-    {"turn":2,"event":"damage:dealt","source":"c10","target":"unitA","damage":20,"absorbed":0,"before":17,"after":0},
-    {"turn":2,"event":"death:confirmed","actor":"unitA","cause":"c10"},
-    {"turn":2,"event":"queue:drained","pending":0},
-    {"turn":2,"event":"zone:move","card":"c10","from":"resolving","to":"exhaust"},
-    {"turn":2,"event":"combat:check_end","alive":0,"result":"victory"},
-    {"turn":2,"event":"phase:exit","phase":"player_action"},
-    {"turn":2,"event":"combat:end","result":"victory"},
-    {"turn":0,"event":"screen","screen":"reward","index":1,"options":"[\"two\",\"one\",\"three\"]"},
-    {"turn":0,"event":"command:accepted","type":"reward_skip","id":"sN2"},
-    {"turn":0,"event":"screen","screen":"map","index":2,"options":"[]"},
-    {"turn":0,"event":"command:accepted","type":"map_select","id":"N3"},
-    {"turn":0,"event":"screen","screen":"relic","index":2,"options":"[\"first\",\"second\"]"},
-    {"turn":0,"event":"command:accepted","type":"relic_pick","id":"r"},
-    {"turn":0,"event":"screen","screen":"map","index":3,"options":"[]"},
-    {"turn":0,"event":"command:accepted","type":"map_select","id":"N4"},
-    {"turn":1,"event":"phase:enter","phase":"combat_start"},
-    {"turn":1,"event":"zone:shuffle","from":"deck","count":10,"rng":"shuffle","draws":27},
-    {"turn":1,"event":"intent:set","actor":"unitA","intent":"light","draws":4},
-    {"turn":1,"event":"phase:exit","phase":"combat_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_start"},
-    {"turn":1,"event":"energy:reset","energy":3},
-    {"turn":1,"event":"zone:move","card":"c07","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c09","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c06","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c03","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c02","from":"draw","to":"hand"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_action"},
-    {"turn":1,"event":"screen","screen":"battle","index":3,"options":"[]"},
-    {"turn":1,"event":"command:accepted","type":"play_card","id":"pN4"},
-    {"turn":1,"event":"energy:pay","cost":2,"energy":1},
-    {"turn":1,"event":"zone:move","card":"c07","from":"hand","to":"resolving"},
-    {"turn":1,"event":"damage:dealt","source":"c07","target":"unitA","damage":20,"absorbed":0,"before":17,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"unitA","cause":"c07"},
-    {"turn":1,"event":"queue:drained","pending":0},
-    {"turn":1,"event":"zone:move","card":"c07","from":"resolving","to":"exhaust"},
-    {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
-    {"turn":1,"event":"phase:exit","phase":"player_action"},
-    {"turn":1,"event":"combat:end","result":"victory"},
-    {"turn":0,"event":"screen","screen":"reward","index":3,"options":"[\"three\",\"one\",\"two\"]"},
-    {"turn":0,"event":"command:accepted","type":"reward_skip","id":"sN4"},
-    {"turn":0,"event":"screen","screen":"map","index":4,"options":"[]"},
-    {"turn":0,"event":"command:accepted","type":"map_select","id":"N5"},
-    {"turn":0,"event":"screen","screen":"rest","index":4,"options":"[]"},
-    {"turn":0,"event":"command:accepted","type":"rest_choose","id":"u"},
-    {"turn":0,"event":"screen","screen":"map","index":5,"options":"[]"},
-    {"turn":0,"event":"command:accepted","type":"map_select","id":"N6"},
-    {"turn":1,"event":"phase:enter","phase":"combat_start"},
-    {"turn":1,"event":"zone:shuffle","from":"deck","count":10,"rng":"shuffle","draws":36},
-    {"turn":1,"event":"intent:set","actor":"unitA","intent":"heavy","draws":5},
-    {"turn":1,"event":"phase:exit","phase":"combat_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_start"},
-    {"turn":1,"event":"energy:reset","energy":3},
-    {"turn":1,"event":"zone:move","card":"c08","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c06","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c10","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"draw","to":"hand"},
-    {"turn":1,"event":"zone:move","card":"c01","from":"draw","to":"hand"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_start"},
-    {"turn":1,"event":"phase:enter","phase":"player_action"},
-    {"turn":1,"event":"screen","screen":"battle","index":5,"options":"[]"},
-    {"turn":1,"event":"command:accepted","type":"play_card","id":"pN6"},
-    {"turn":1,"event":"energy:pay","cost":2,"energy":1},
-    {"turn":1,"event":"zone:move","card":"c08","from":"hand","to":"resolving"},
-    {"turn":1,"event":"damage:dealt","source":"c08","target":"unitA","damage":20,"absorbed":0,"before":17,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"unitA","cause":"c08"},
-    {"turn":1,"event":"queue:drained","pending":0},
-    {"turn":1,"event":"zone:move","card":"c08","from":"resolving","to":"exhaust"},
-    {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
-    {"turn":1,"event":"phase:exit","phase":"player_action"},
-    {"turn":1,"event":"combat:end","result":"victory"},
-    {"turn":1,"event":"screen","screen":"victory","index":5,"options":"[]"}
-  ]
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "run_start",
+      "id": "start"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "map_select",
+      "id": "N1"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "zone:shuffle",
+      "from": "deck",
+      "count": 10,
+      "rng": "shuffle",
+      "draws": 9
+    },
+    {
+      "turn": 1,
+      "event": "intent:set",
+      "actor": "unitA",
+      "intent": "heavy",
+      "draws": 1
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "energy:reset",
+      "energy": 3
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c06",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c09",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c01",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c10",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c05",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "screen",
+      "screen": "battle",
+      "index": 0,
+      "options": "[]"
+    },
+    {
+      "turn": 1,
+      "event": "command:accepted",
+      "type": "play_card",
+      "id": "pN1"
+    },
+    {
+      "turn": 1,
+      "event": "energy:pay",
+      "cost": 2,
+      "energy": 1
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c06",
+      "from": "hand",
+      "to": "resolving"
+    },
+    {
+      "turn": 1,
+      "event": "damage:dealt",
+      "source": "c06",
+      "target": "unitA",
+      "damage": 20,
+      "absorbed": 0,
+      "before": 17,
+      "after": 0
+    },
+    {
+      "turn": 1,
+      "event": "death:confirmed",
+      "actor": "unitA",
+      "cause": "c06"
+    },
+    {
+      "turn": 1,
+      "event": "queue:drained",
+      "pending": 0
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c06",
+      "from": "resolving",
+      "to": "exhaust"
+    },
+    {
+      "turn": 1,
+      "event": "combat:check_end",
+      "alive": 0,
+      "result": "victory"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "combat:end",
+      "result": "victory"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "reward",
+      "index": 0,
+      "options": "[\"three\",\"one\",\"two\"]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "reward_skip",
+      "id": "sN1"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "map",
+      "index": 1,
+      "options": "[]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "map_select",
+      "id": "N2"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "zone:shuffle",
+      "from": "deck",
+      "count": 10,
+      "rng": "shuffle",
+      "draws": 18
+    },
+    {
+      "turn": 1,
+      "event": "intent:set",
+      "actor": "unitA",
+      "intent": "heavy",
+      "draws": 2
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "energy:reset",
+      "energy": 3
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c03",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c02",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c01",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c08",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c05",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "screen",
+      "screen": "battle",
+      "index": 1,
+      "options": "[]"
+    },
+    {
+      "turn": 1,
+      "event": "command:accepted",
+      "type": "end_turn",
+      "id": "end"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_turn_end"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c03",
+      "from": "hand",
+      "to": "discard"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c02",
+      "from": "hand",
+      "to": "discard"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c01",
+      "from": "hand",
+      "to": "discard"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c08",
+      "from": "hand",
+      "to": "discard"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c05",
+      "from": "hand",
+      "to": "discard"
+    },
+    {
+      "turn": 1,
+      "event": "queue:drained",
+      "pending": 0,
+      "stage": 3
+    },
+    {
+      "turn": 1,
+      "event": "queue:drained",
+      "pending": 0,
+      "stage": 4
+    },
+    {
+      "turn": 1,
+      "event": "combat:check_end",
+      "alive": 1,
+      "result": "continue"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_turn_end"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "enemy_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "enemy_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "enemy_action"
+    },
+    {
+      "turn": 1,
+      "event": "damage:dealt",
+      "source": "unitA",
+      "target": "player",
+      "damage": 5,
+      "absorbed": 0,
+      "before": 31,
+      "after": 26
+    },
+    {
+      "turn": 1,
+      "event": "queue:drained",
+      "pending": 0
+    },
+    {
+      "turn": 1,
+      "event": "combat:check_end",
+      "alive": 1,
+      "result": "continue"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "enemy_action"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "enemy_turn_end"
+    },
+    {
+      "turn": 1,
+      "event": "intent:set",
+      "actor": "unitA",
+      "intent": "heavy",
+      "draws": 3
+    },
+    {
+      "turn": 1,
+      "event": "combat:check_end",
+      "alive": 1,
+      "result": "continue"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "enemy_turn_end"
+    },
+    {
+      "turn": 2,
+      "event": "phase:enter",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 2,
+      "event": "energy:reset",
+      "energy": 3
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c10",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c04",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c06",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c09",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c07",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 2,
+      "event": "phase:exit",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 2,
+      "event": "phase:enter",
+      "phase": "player_action"
+    },
+    {
+      "turn": 2,
+      "event": "command:accepted",
+      "type": "play_card",
+      "id": "pN2"
+    },
+    {
+      "turn": 2,
+      "event": "energy:pay",
+      "cost": 2,
+      "energy": 1
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c10",
+      "from": "hand",
+      "to": "resolving"
+    },
+    {
+      "turn": 2,
+      "event": "damage:dealt",
+      "source": "c10",
+      "target": "unitA",
+      "damage": 20,
+      "absorbed": 0,
+      "before": 17,
+      "after": 0
+    },
+    {
+      "turn": 2,
+      "event": "death:confirmed",
+      "actor": "unitA",
+      "cause": "c10"
+    },
+    {
+      "turn": 2,
+      "event": "queue:drained",
+      "pending": 0
+    },
+    {
+      "turn": 2,
+      "event": "zone:move",
+      "card": "c10",
+      "from": "resolving",
+      "to": "exhaust"
+    },
+    {
+      "turn": 2,
+      "event": "combat:check_end",
+      "alive": 0,
+      "result": "victory"
+    },
+    {
+      "turn": 2,
+      "event": "phase:exit",
+      "phase": "player_action"
+    },
+    {
+      "turn": 2,
+      "event": "combat:end",
+      "result": "victory"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "reward",
+      "index": 1,
+      "options": "[\"two\",\"one\",\"three\"]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "reward_skip",
+      "id": "sN2"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "map",
+      "index": 2,
+      "options": "[]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "map_select",
+      "id": "N3"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "relic",
+      "index": 2,
+      "options": "[\"first\",\"second\"]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "relic_pick",
+      "id": "r"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "map",
+      "index": 3,
+      "options": "[]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "map_select",
+      "id": "N4"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "zone:shuffle",
+      "from": "deck",
+      "count": 10,
+      "rng": "shuffle",
+      "draws": 27
+    },
+    {
+      "turn": 1,
+      "event": "intent:set",
+      "actor": "unitA",
+      "intent": "heavy",
+      "draws": 4
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "energy:reset",
+      "energy": 3
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c07",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c09",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c06",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c03",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c02",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "screen",
+      "screen": "battle",
+      "index": 3,
+      "options": "[]"
+    },
+    {
+      "turn": 1,
+      "event": "command:accepted",
+      "type": "play_card",
+      "id": "pN4"
+    },
+    {
+      "turn": 1,
+      "event": "energy:pay",
+      "cost": 2,
+      "energy": 1
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c07",
+      "from": "hand",
+      "to": "resolving"
+    },
+    {
+      "turn": 1,
+      "event": "damage:dealt",
+      "source": "c07",
+      "target": "unitA",
+      "damage": 20,
+      "absorbed": 0,
+      "before": 17,
+      "after": 0
+    },
+    {
+      "turn": 1,
+      "event": "death:confirmed",
+      "actor": "unitA",
+      "cause": "c07"
+    },
+    {
+      "turn": 1,
+      "event": "queue:drained",
+      "pending": 0
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c07",
+      "from": "resolving",
+      "to": "exhaust"
+    },
+    {
+      "turn": 1,
+      "event": "combat:check_end",
+      "alive": 0,
+      "result": "victory"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "combat:end",
+      "result": "victory"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "reward",
+      "index": 3,
+      "options": "[\"three\",\"one\",\"two\"]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "reward_skip",
+      "id": "sN4"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "map",
+      "index": 4,
+      "options": "[]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "map_select",
+      "id": "N5"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "rest",
+      "index": 4,
+      "options": "[]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "rest_choose",
+      "id": "u"
+    },
+    {
+      "turn": 0,
+      "event": "screen",
+      "screen": "map",
+      "index": 5,
+      "options": "[]"
+    },
+    {
+      "turn": 0,
+      "event": "command:accepted",
+      "type": "map_select",
+      "id": "N6"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "zone:shuffle",
+      "from": "deck",
+      "count": 10,
+      "rng": "shuffle",
+      "draws": 36
+    },
+    {
+      "turn": 1,
+      "event": "intent:set",
+      "actor": "unitA",
+      "intent": "light",
+      "draws": 5
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "combat_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "energy:reset",
+      "energy": 3
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c08",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c06",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c10",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c04",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c01",
+      "from": "draw",
+      "to": "hand"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_turn_start"
+    },
+    {
+      "turn": 1,
+      "event": "phase:enter",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "screen",
+      "screen": "battle",
+      "index": 5,
+      "options": "[]"
+    },
+    {
+      "turn": 1,
+      "event": "command:accepted",
+      "type": "play_card",
+      "id": "pN6"
+    },
+    {
+      "turn": 1,
+      "event": "energy:pay",
+      "cost": 2,
+      "energy": 1
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c08",
+      "from": "hand",
+      "to": "resolving"
+    },
+    {
+      "turn": 1,
+      "event": "damage:dealt",
+      "source": "c08",
+      "target": "unitA",
+      "damage": 20,
+      "absorbed": 0,
+      "before": 17,
+      "after": 0
+    },
+    {
+      "turn": 1,
+      "event": "death:confirmed",
+      "actor": "unitA",
+      "cause": "c08"
+    },
+    {
+      "turn": 1,
+      "event": "queue:drained",
+      "pending": 0
+    },
+    {
+      "turn": 1,
+      "event": "zone:move",
+      "card": "c08",
+      "from": "resolving",
+      "to": "exhaust"
+    },
+    {
+      "turn": 1,
+      "event": "combat:check_end",
+      "alive": 0,
+      "result": "victory"
+    },
+    {
+      "turn": 1,
+      "event": "phase:exit",
+      "phase": "player_action"
+    },
+    {
+      "turn": 1,
+      "event": "combat:end",
+      "result": "victory"
+    },
+    {
+      "turn": 1,
+      "event": "screen",
+      "screen": "victory",
+      "index": 5,
+      "options": "[]"
+    }
+  ],
+  "finalHash": "f52dab20d7bdd9ce"
 }

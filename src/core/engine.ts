@@ -1,10 +1,11 @@
 import { stateHash } from "./hash.ts";
 import { rngVersion, seedStreams, type Streams } from "./rng.ts";
+import { handRefreshLimit } from "./types.ts";
 import { resolve } from "./combat.ts";
 import type { Battle, BattleState, Command, Effect, Pattern, Row, Start } from "./types.ts";
 export type { Battle, BattleState, Command } from "./types.ts";
 
-export const engineVersion = "m0-2b-v3";
+export const engineVersion = "m0-2b-v4";
 export const validId = (id: string) => typeof id === "string" && id.trim().length > 0;
 const validIds = (ids: string[]) => Array.isArray(ids) && Array.from(ids).every(validId)
   && new Set(ids).size === ids.length;
@@ -26,7 +27,8 @@ export function validateBattle(b: Battle) {
     });
   }
   function pattern(p: Pattern) {
-    return ["cycle", "weighted"].includes(p.mode) && p.actions.length
+    return ["cycle", "weighted", "shuffle"].includes(p.mode) && p.actions.length
+      && (p.mode !== "shuffle" || p.actions.every(a => a.weight === undefined))
       && validIds(p.actions.map(a => a.id))
       && p.actions.every(a => positive(a.weight ?? 1) && effects(a.effects, "enemy"))
       && positive(p.actions.reduce((n, a) => n + (a.weight ?? 1), 0));
@@ -49,11 +51,11 @@ export function validateBattle(b: Battle) {
 export function initial(start: Start, battle: Battle, streams: Streams = seedStreams(start.seed)): BattleState {
   return {
     turn: 1, phase: "combat_start", result: "continue", hp: battle.playerHp, energy: 0,
-    handRefreshUsed: false, barrier: 0, statuses: {}, deck: start.deck, relics: start.relics,
+    handRefreshRemaining: handRefreshLimit, barrier: 0, statuses: {}, deck: start.deck, relics: start.relics,
     enemies: battle.placement.map(p => {
       const def = battle.enemies.find(e => e.id === p.enemy)!;
       return { id: p.id, enemy: p.enemy, hp: def.hp, barrier: 0, statuses: {},
-        intent: def.pattern.actions[0]!, cursor: 0, second: false };
+        intent: def.pattern.actions[0]!, cursor: 0, intentBag: [], second: false };
     }),
     zones: { draw: start.deck.map(c => c.id), hand: [], discard: [], exhaust: [], resolving: [] },
     streams,
@@ -74,7 +76,7 @@ export function validate(input: Command, battle: Battle, state?: BattleState): C
     return { type, id, seed, deck: instances, relics: owned };
   }
   if (state?.phase !== "player_action") return;
-  if (type === "hand_refresh" && !state.handRefreshUsed) return { type, id };
+  if (type === "hand_refresh" && state.handRefreshRemaining > 0) return { type, id };
   if (type === "end_turn") return { type, id };
   if (type === "play_card") {
     const { card, target } = input;

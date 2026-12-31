@@ -96,18 +96,41 @@ for (const size of [10, 9, 5, 1, 0]) test("refresh preserves zones and shuffle b
   if (mix) shuffle(hand, expected.streams);
   expected.zones = { ...expected.zones, hand: [...draw, ...hand].slice(0, n),
     draw: mix ? hand.slice(n - draw.length) : draw.slice(n), discard: mix ? [] : hand };
-  expected.handRefreshUsed = true;
+  expected.handRefreshRemaining = 2;
   assert.deepEqual(after, expected);
   assert.deepEqual(Object.values(after.zones).flat().sort(), before.deck.map(c => c.id).sort());
-  assert.notEqual(stateHash(after), stateHash({ ...after, handRefreshUsed: false }));
+  assert.notEqual(stateHash(after), stateHash({ ...after, handRefreshRemaining: 3 }));
   const record = engine.record();
   const rows = record.trace.slice(offset);
   assert.equal(rows.filter(r => r.event === "zone:shuffle").length, Number(mix));
   assert.deepEqual(rows.at(-1), { turn: 1, event: "hand:refresh", discarded: n, drawn: n, shuffled: Number(mix) });
-  assert.equal(engine.dispatch({ ...refresh, id: "twice" }), false);
+  assert.equal(before.handRefreshRemaining, 3);
+  assert.equal(engine.dispatch(refresh), false);
   assert.deepEqual(engine.record(), record);
+  for (const remaining of [1, 0]) {
+    assert.ok(engine.dispatch({ ...refresh, id: "draw" + remaining }));
+    const state = engine.snapshot()!;
+    assert.equal(state.handRefreshRemaining, remaining);
+    assert.deepEqual(Object.values(state.zones).flat().sort(), before.deck.map(c => c.id).sort());
+    assert.equal(state.zones.hand.length, n);
+    assert.equal(state.energy, before.energy);
+    assert.equal(state.turn, 1);
+    assert.deepEqual(state.enemies, before.enemies);
+    assert.deepEqual(state.streams.intent, before.streams.intent);
+  }
+  const exhausted = engine.record(), snapshot = engine.snapshot();
+  const fourth = { ...refresh, id: "later" };
+  assert.equal(engine.dispatch(fourth), false);
+  assert.deepEqual(engine.record(), exhausted);
+  assert.deepEqual(engine.snapshot(), snapshot);
   assert.ok(engine.dispatch({ type: "end_turn", id: "end" }));
-  assert.equal(engine.dispatch({ ...refresh, id: "later" }), false);
+  assert.equal(engine.snapshot()?.handRefreshRemaining, 3);
+  assert.ok(engine.dispatch(fourth));
+  assert.equal(engine.snapshot()?.handRefreshRemaining, 2);
+  assert.ok(engine.dispatch({ type: "end_turn", id: "end2" }));
+  assert.equal(engine.snapshot()?.handRefreshRemaining, 3);
+  for (const id of ["a", "b", "c"]) assert.ok(engine.dispatch({ ...refresh, id }));
+  assert.equal(engine.dispatch({ ...refresh, id: "d" }), false);
 });
 
 test("refresh after spending energy mixes prior discards but leaves exhaust alone", () => {
@@ -127,7 +150,7 @@ test("refresh after spending energy mixes prior discards but leaves exhaust alon
   const pool = [other, ...before.zones.hand];
   shuffle(pool, before.streams);
   assert.ok(engine.dispatch(refresh));
-  assert.deepEqual(engine.snapshot(), { ...before, handRefreshUsed: true, zones: {
+  assert.deepEqual(engine.snapshot(), { ...before, handRefreshRemaining: 2, zones: {
     hand: [...before.zones.draw, ...pool.slice(0, 2)], draw: pool.slice(2), discard: [], exhaust: ["c01"], resolving: [],
   } });
 });
@@ -192,7 +215,20 @@ test("reroll and refresh replay, undo and reset at their respective boundaries",
   assert.ok(run.dispatch(refresh));
   assert.deepEqual(run.record().trace.filter(r => r["id"] === refresh.id),
     [{ turn: 1, event: "command:accepted", ...refresh }]);
-  reject(roundTrip(run), { ...refresh, id: "again" });
+  const partial = roundTrip(run).snapshot();
+  assert.equal(partial?.battle?.handRefreshRemaining, 2);
+  assert.ok(run.dispatch({ ...refresh, id: "second" }));
+  assert.ok(run.dispatch({ ...refresh, id: "third" }));
+  reject(roundTrip(run), { ...refresh, id: "fourth" });
+  assert.ok(run.dispatch({ type: "end_turn", id: "end" }));
+  assert.equal(roundTrip(run).snapshot()?.battle?.handRefreshRemaining, 3);
+  const replay = createRun(config);
+  const commands = run.record().commands;
+  for (const cmd of commands.slice(0, -3)) assert.ok(replay.dispatch(cmd));
+  assert.deepEqual(replay.snapshot(), partial);
+  for (const cmd of commands.slice(-3)) assert.ok(replay.dispatch(cmd));
+  assert.deepEqual(replay.record(), run.record());
+  assert.ok(run.dispatch({ ...refresh, id: "turn2" }));
   win(run, "win");
   reject(run, { ...refresh, id: "outside" });
   reject(run, { ...reroll, id: "go" });
@@ -217,7 +253,7 @@ test("reroll and refresh replay, undo and reset at their respective boundaries",
   assert.deepEqual(undo.record(), record);
   assert.ok(run.dispatch({ type: "reward_pick", id: "pick", card: options[0]! }));
   assert.ok(run.dispatch({ type: "map_select", node: "N2", id: "next" }));
-  assert.equal(run.snapshot()?.battle?.handRefreshUsed, false);
+  assert.equal(run.snapshot()?.battle?.handRefreshRemaining, 3);
   assert.ok(run.dispatch({ ...refresh, id: "again" }));
   win(run, "win2");
   assert.equal(run.snapshot()?.screen, "reward");

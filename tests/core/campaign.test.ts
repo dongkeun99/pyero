@@ -105,16 +105,17 @@ test("v2 map save is refused and backed up verbatim on replacement", () => {
   const run = createRun(c);
   for (const cmd of data.payload.commands) assert.ok(run.dispatch(cmd));
   assert.equal(run.snapshot()?.screen, "map");
-  assert.equal(run.record().finalHash, "94727fc80d7f8ab8");
+  assert.equal(run.record().finalHash, "a8f5495357f7a711");
   assert.ok(run.dispatch({ type: "map_select", id: "next", node: "N2" }));
   save(c, store, run, "later");
   assert.equal(store.getItem(saveKey + ":backup"), old);
   assert.deepEqual(load(c, store)?.record(), run.record());
 });
 
-test("mid-battle reload preserves intent, streams and subsequent effects", () => {
+for (const mode of ["weighted", "shuffle"] as const) test("mid-battle reload preserves intent, streams and subsequent effects: " + mode, () => {
   const config = structuredClone(c);
   config.enemies[0]!.hp = 50;
+  config.enemies[0]!.pattern.mode = mode;
   const run = createRun(config);
   const store = memory();
   assert.ok(run.dispatch(startCommand(config, 11, "start")));
@@ -166,7 +167,7 @@ test("reentrant save sees only the last committed command", () => {
 
 const frozen = readFileSync(new URL("../_fixtures/save-v1.json", import.meta.url), "utf8");
 
-test("schema v1 retains payload fields and updates only the run hash", () => {
+test("schema v1 retains payload fields and updates RNG version and run hash", () => {
   const { checksum, ...old } = JSON.parse(frozen);
   assert.equal(checksum, fingerprint(canonical(old)));
   assert.equal(old.engineVersion, "m0-2b-v1");
@@ -176,7 +177,7 @@ test("schema v1 retains payload fields and updates only the run hash", () => {
   save(c, store, fresh, old.savedAt);
   const original = store.getItem(saveKey)!;
   assert.equal(JSON.parse(original).schemaVersion, 1);
-  assert.deepEqual(JSON.parse(original).payload, { ...old.payload, finalHash: "f35433f3f8c6d389" });
+  assert.deepEqual(JSON.parse(original).payload, { ...old.payload, rngVersion: "mulberry32-fnv32-v3", finalHash: "ed6bc871b8da38ac" });
   const run = load(c, store)!;
   save(c, store, run, "later");
   assert.deepEqual(load(c, store)?.snapshot(), run.snapshot());

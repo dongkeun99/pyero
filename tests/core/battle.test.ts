@@ -12,6 +12,7 @@ test("REQ-26b: extra shuffles preserve the combat sequence", () => {
   const b = seedStreams(0);
   for (let i = 0; i < 100; i++) {
     shuffle(start.deck.map(c => c.id), a);
+    assert.equal(next(a.intent), next(b.intent));
     assert.equal(next(a.combat), next(b.combat));
   }
   assert.equal(a.shuffle.draws, 900);
@@ -21,14 +22,14 @@ test("REQ-26b: extra shuffles preserve the combat sequence", () => {
   const short = replay(battle, [{ ...start, deck: ["a", "b"].map(instance) }, victory[2]!, victory[4]!]);
   const full = replay(battle, victory);
   assert.notEqual(short.streams.shuffle.draws, full.streams.shuffle.draws);
-  assert.deepEqual(short.streams.combat, full.streams.combat);
+  assert.deepEqual(short.streams.intent, full.streams.intent);
 });
 
 test("BattleState keys must match the stateHash projection in hash.ts", () => {
   const engine = createEngine(battle);
   assert.ok(engine.dispatch(start));
   assert.deepEqual(Object.keys(engine.snapshot()!).sort(), [
-    "barrier", "deck", "enemies", "energy", "handRefreshUsed", "hp", "phase", "relics", "result", "statuses", "streams", "turn", "zones",
+    "barrier", "deck", "enemies", "energy", "handRefreshRemaining", "hp", "phase", "relics", "result", "statuses", "streams", "turn", "zones",
   ]);
 });
 
@@ -93,12 +94,12 @@ test("three attacks win immediately, displayed intents execute, zones conserve I
     }
   }
   const state = engine.snapshot()!;
-  assert.equal(state.hp, 5);
+  assert.equal(state.hp, 7);
   assert.equal(state.enemies[0]!.hp, 0);
   assert.equal(state.result, "victory");
   const { trace } = engine.record();
-  assert.deepEqual(trace.filter(r => r.event === "intent:set").map(r => r["intent"]), ["heavy", "heavy", "heavy"]);
-  assert.deepEqual(trace.filter(r => r["target"] === "player").map(r => r["damage"]), [5, 5]);
+  assert.deepEqual(trace.filter(r => r.event === "intent:set").map(r => r["intent"]), ["light", "heavy", "light"]);
+  assert.deepEqual(trace.filter(r => r["target"] === "player").map(r => r["damage"]), [3, 5]);
   assert.equal(trace.at(-1)?.event, "combat:end");
 });
 
@@ -107,7 +108,7 @@ test("placement order, defeat interrupts enemy actions and next selection", () =
   const { trace, streams } = replay(config, [start, victory[2]!]);
   assert.deepEqual(trace.filter(r => r.event === "intent:set").map(r => r["actor"]), ["z", "a"]);
   assert.deepEqual(trace.filter(r => r.event === "damage:dealt").map(r => r["source"]), ["z"]);
-  assert.equal(streams.combat.draws, 2);
+  assert.equal(streams.intent.draws, 2);
   assert.deepEqual(trace.slice(-3).map(r => r.event), ["death:confirmed", "queue:discarded", "combat:end"]);
   assert.equal(trace.at(-1)?.["result"], "defeat");
 });

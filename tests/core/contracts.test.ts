@@ -49,7 +49,7 @@ test("tick both sides only once, owner decay, barriers and fixed boss transition
   assert.deepEqual(s.statuses, { leak: 1, vulnerable: 1, overheat: 1 });
   assert.deepEqual(a.statuses, { leak: 2, weak: 2 });
   assert.equal(a.intent.id, "first");
-  assert.equal(s.streams.combat.draws, 2);
+  assert.equal(s.streams.intent.draws, 2);
   assert.equal(s.energy, 7);
   assert.equal(s.zones.hand.length, 1);
   assert.equal(s.barrier, 92);
@@ -113,7 +113,7 @@ test("dead source and target cancel, all resolves live slots, intent death skips
   resolve(s, b, end, rows);
   assert.equal(s.hp, 27);
   assert.equal(s.result, "victory");
-  assert.equal(s.streams.combat.draws, 0);
+  assert.equal(s.streams.intent.draws, 0);
   assert.deepEqual(rows.filter(x => x.event === "effect:cancel").map(x => x["reason"]), ["dead_target", "dead_source"]);
 });
 

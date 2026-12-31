@@ -1,4 +1,4 @@
-export const rngVersion = "mulberry32-fnv32-v2";
+export const rngVersion = "mulberry32-fnv32-v3";
 
 function stream(seed: number, name: string) {
   let state = 0x811c9dc5;
@@ -11,6 +11,7 @@ export function seedStreams(seed: number) {
   return {
     map: stream(seed, "map"),
     combat: stream(seed, "combat"),
+    intent: stream(seed, "intent"),
     reward: stream(seed, "reward"),
     shuffle: stream(seed, "shuffle"),
   };

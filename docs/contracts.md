@@ -124,7 +124,16 @@ const example: Campaign = {
 ```
 
 - upgraded는 강화 후 효과 **전체 배열**이다. cost와 target, exhaust(기본 false)는 공통이다. 비용 확인 후 한 번 지불하고 hand → resolving으로 옮긴다. 파생 효과까지 끝나면 discard 또는 exhaust로 보낸다. 패배로 폐기할 때도 해결 중인 카드는 정리한다.
-- 조우는 1~3개 슬롯이다. 같은 정의의 적도 독립 상태를 가진다. 사망해도 배열을 재정렬하지 않는다. death와 second는 생략 가능하다. intent ID는 패턴 내 유일하다. 전투 시작과 적 종료 ②에서 생존자마다 combat 1회 소비한다. cycle도 소비하며 첫 항목부터 순환한다. weighted는 weight(기본 1)의 합에 난수를 곱해 내리고 선언순 누적 구간을 고른다. HP 비율이 percent 이하가 된 다음 선택 시 second로 한 번 전환하고 위치를 0으로 초기화한다. 확정한 intent.effects 그대로 실행한다.
+- 조우는 1~3개 슬롯이다. 같은 정의의 적도 독립 상태를 가진다. 사망해도 배열을 재정렬하지 않는다. death와 second는 생략 가능하다. actions는 비어 있을 수 없고 intent ID는 패턴 내 유일하다. 전투 시작과 적 종료 ②에서 생존 슬롯마다 배치순으로 intent 스트림을 정확히 1회 소비한다. intent:set.draws는 이 스트림의 누적 횟수다. HP 비율이 percent 이하가 된 다음 선택 시 second로 한 번 전환하고 cursor와 intentBag을 초기화한다. 전환 전에 예고한 intent.effects는 그대로 실행한다.
+
+| Pattern.mode | 선택 규칙 |
+| --- | --- |
+| cycle | 첫 항목부터 선언순으로 순환한다. 난수 값은 버린다. |
+| weighted | 양의 정수 weight(기본 1)의 합에 난수를 곱해 내리고 선언순 누적 구간을 고른다. 연속 선택이 가능하다. |
+| shuffle | weight를 생략한다. 슬롯별 intentBag이 비면 actions의 0 기반 인덱스를 선언순으로 채운다. floor(난수 × 남은 수) 위치를 선택하고 그 자리를 마지막 원소로 채운 뒤 끝을 제거한다. 한 바퀴에 각 행동이 한 번씩 나오며 바퀴 경계에서는 같은 행동이 이어질 수 있다. |
+
+위 예제의 첫 패턴에서 `mode: "cycle"`을 `mode: "shuffle"`로 바꾸면 된다. second.pattern에도 같은 규칙이 적용된다.
+
 - 유물 triggers의 on은 적 개별 사망 death 또는 플레이어 종료 player_turn_end다. 시험의 드로우 후 피해는 선언 대상에서 제외한다. 카드의 지속 트리거 슬롯은 M0에 없다.
 
 ## 완전순서와 종료
@@ -133,7 +142,7 @@ const example: Campaign = {
 
 동시 대기 64개, 명령 전체 최대 256회 dequeue다. 소진 단계 사이에도 예산을 공유한다. 재귀 drain이나 상한 초과는 운영·시험 모두 effect loop 오류로 중단하며 미완료 명령은 반영하지 않는다.
 
-1. 전투 시작에 덱 전부를 shuffle로 한 번 섞고 첫 intent를 정한다. 플레이어 턴 시작마다 에너지를 rules.energy로 재설정, rules.draw장 추가 순이다. 첫 턴도 같고 손패 제한은 없다. 배열 앞이 맨 위다. draw를 먼저 소진하고 부족할 때만 discard 전체를 최대 한 번 섞는다. 둘 다 비면 종료한다. resolving과 exhaust는 섞지 않는다.
+1. 전투 시작에 덱 전부를 shuffle로 한 번 섞고 첫 intent를 정한다. 플레이어 턴 시작마다 새로고침 잔여 횟수를 3으로, 에너지를 rules.energy로 재설정, rules.draw장 추가 순이다. 첫 턴도 같고 손패 제한은 없다. 배열 앞이 맨 위다. draw를 먼저 소진하고 부족할 때만 discard 전체를 최대 한 번 섞는다. 둘 다 비면 종료한다. resolving과 exhaust는 섞지 않는다.
 2. 플레이어 행동은 카드별 파생 큐 소진·카드 정리 직후 승리 검사한다. end_turn은 바로 player_turn_end에 진입한다.
 3. 플레이어 종료 ① 손패 순서대로 전부 버림 → ② 플레이어, 적 배치순 누출 및 사망 확정·등록 후 플레이어 약화, 취약 감소 → ③ 등록된 큐 전부 해결 → ④ 생존 플레이어 유물 종료 트리거 등록·소진 → ⑤ 과열 → ⑥ 판정 후 exit. 전멸해도 ⑥까지 진행한다. 종료 중 뽑은 손패는 다음 턴까지 남는다.
 4. 계속이면 적 턴 시작 단계를 거쳐 적 행동으로 넘어간다. 적 행동은 생존자 배치순으로 한 명씩 완결하고 매번 파생 큐 소진 후 판정한다. 적 종료 ① 생존 적별 약화, 취약 감소 → ② 다음 intent → ③ 판정 후 exit. 누출과 과열은 처리하지 않는다.
@@ -148,7 +157,7 @@ const example: Campaign = {
 | run_start | `startCommand(campaign, seed, id)` 사용. uint32 seed, 시작 덱 순서의 deck=[{id:"c01",card:"pulse",upgraded:false},…], relics=[시작 유물 ID]. 선언과 일치해야 한다 |
 | map_select | map에서 다음 node("N1"~"N6")만. N3·N5에만 choice="rest" 또는 "reward" 필수 |
 | play_card | battle의 player_action에서 card=손패 인스턴스 ID, target=슬롯 ID 또는 self/all |
-| hand_refresh | battle의 player_action에서 battle.handRefreshUsed=false일 때 전투당 한 번. 추가 필드 없음 |
+| hand_refresh | battle의 player_action에서 battle.handRefreshRemaining > 0일 때 턴당 최대 3회. 추가 필드 없음 |
 | end_turn | 같은 행동 단계, 추가 필드 없음 |
 | reward_reroll | reward에서 rewardRerollUsed=false이고 기존 후보 제외 후 rewardCount개 이상일 때만. 추가 필드 없음 |
 | reward_pick / reward_skip | 일반 승리 후 reward. pick에만 card=후보 정의 ID |
@@ -164,18 +173,18 @@ game.dispatch({ type: "end_turn", id: "end1" })
 
 ### 새로고침과 기록
 
-- hand_refresh는 combat_start에서만 false로 초기화하는 handRefreshUsed를 쓴다. 현재 턴 command:accepted 한 행 뒤 손패 순서로 전부 discard 뒤에 붙이고 같은 장수를 뽑는다. draw가 부족하면 남은 draw 소진 직후 방금 버린 카드까지 포함해 discard 전체를 shuffle stream으로 한 번 섞는다. 같은 카드가 돌아올 수 있다. zone:move와 필요한 zone:shuffle 뒤 사용 표시를 true로 바꾸고 hand:refresh에 discarded, drawn, shuffled(섞음 1, 그 외 0)를 남긴다. 한 장도 섞으면 1이다. 빈 손패도 0장 교환으로 사용한다. 전력·턴·phase·intent는 유지한다.
+- 전투 초기화와 매 player_turn_start에 handRefreshRemaining을 src/core/types.ts의 handRefreshLimit(3)으로 설정한다. UI는 run.snapshot()?.battle?.handRefreshRemaining에서 남은 횟수(0~3)를 읽는다. 0이면 상태·RNG·로그·명령 ID 소비 없이 거절한다. 현재 턴 command:accepted 한 행 뒤 손패 순서로 전부 discard 뒤에 붙이고 같은 장수를 뽑는다. draw가 부족하면 남은 draw 소진 직후 방금 버린 카드까지 포함해 discard 전체를 shuffle stream으로 한 번 섞는다. 같은 카드가 돌아올 수 있다. zone:move와 필요한 zone:shuffle 뒤 잔여 횟수를 1 줄이고 hand:refresh에 discarded, drawn, shuffled(섞음 1, 그 외 0)를 남긴다. 한 장도 섞으면 1이다. 빈 손패도 0장 교환으로 사용한다. 전력·턴·phase·intent는 유지한다.
 - reward_reroll은 run_start에서만 false로 초기화하는 rewardRerollUsed를 쓴다. rewardPool 선언순에서 options를 제외한다. 부족하면 소비 없이 거절한다. 최초 추첨과 같이 매번 floor(next(reward) × 남은 수) 위치를 꺼내고 정확히 rewardCount회 추출한 순서로 options를 교체한다. 사용 표시를 true로 바꾸고 화면은 유지한다. 턴 0 command:accepted 뒤 reward:reroll에 options(JSON 배열 문자열), draws(reward 누적 소비량)를 남긴다. screen 행은 없다.
-- 두 사용 표시는 각각 전투·런 해시에 포함된다. 보상은 현재 확정 런 로그당 한 번이며 다음 보상에서도 유지된다. D-10 구역 안에서 명령을 제거하고 로그를 재생하면 사용권과 RNG가 함께 복원된다. 재실행 결과도 같다. 맵에서 선택한 길은 되돌리지 않는다. 별도 차감이나 저장 필드 없이 commands로 복원한다.
+- 손패 새로고침 잔여 횟수와 보상 사용 표시는 각각 전투·런 해시에 포함된다. 보상은 현재 확정 런 로그당 한 번이며 다음 보상에서도 유지된다. D-10 구역 안에서 명령을 제거하고 로그를 재생하면 사용권과 RNG가 함께 복원된다. 재실행 결과도 같다. 맵에서 선택한 길은 되돌리지 않는다. 별도 차감이나 저장 필드 없이 commands로 복원한다.
 
 ### 상태와 저장
 
 - Snapshot은 screen(map/battle/reward/relic/rest/victory/defeat), index(0 기반 현재 또는 진입할 슬롯), hp, deck, relics, rewardRerollUsed, options(후보 ID 배열), streams, battle(null 또는 BattleState)을 준다. 최대 HP와 분기 표시는 선언의 maxHp, map[index]에서 읽는다. 승패 화면은 입력이 닫힌다.
-- BattleState는 turn(1부터), phase, result(continue/victory/defeat), handRefreshUsed, hp, energy, barrier, statuses(양수만 있는 상태 사전), deck, relics, streams, zones(draw/hand/discard/resolving/exhaust별 인스턴스 ID 배열), enemies를 준다. 각 적은 id, enemy(정의 ID), hp, barrier, statuses, intent(선택한 선언), cursor, second를 가진다. 전투 중 입력 가능한 안정 단계는 player_action뿐이다.
+- BattleState는 turn(1부터), phase, result(continue/victory/defeat), handRefreshRemaining, hp, energy, barrier, statuses(양수만 있는 상태 사전), deck, relics, streams, zones(draw/hand/discard/resolving/exhaust별 인스턴스 ID 배열), enemies를 준다. 각 적은 id, enemy(정의 ID), hp, barrier, statuses, intent(선택한 선언), cursor, intentBag(미선택 인덱스 배열), second를 가진다. 전투 중 입력 가능한 안정 단계는 player_action뿐이다.
 - N1·N2·N4 승리 시 rewardPool에서 rewardCount개를 reward stream으로 순차 비복원 추출한다. 선택하면 다음 c번호로 미강화 카드 한 장을 추가한다. N6 승리는 즉시 런 승리다. N3·N5는 각각 독립 선택이다. 유물 후보는 relicPool 순서에서 보유분을 제외하고 난수를 쓰지 않는다. 휴식은 최대 HP × healPercent / 100 올림만큼 최대치까지 회복하거나 한 장을 1회 강화한다. HP·덱과 강화·유물 순서·stream은 유지하고 전투 상태는 매번 새로 만든다. 소모 카드도 돌아온다.
 - save.ts의 save(campaign, storage, game, savedAt)와 load(campaign, storage)는 map, battle(player_action), reward, relic, rest에서 마지막으로 확정된 명령까지 저장·복원한다. 시작 전과 victory·defeat는 이어서 입력할 수 없어 save가 저장소 접근 전에 Error("Run is not resumable")를 던진다. 같은 지점으로 끝나는 로그는 load가 damaged로 거부한다.
 - dispatch는 동기적으로 효과를 모두 해결한 뒤 상태를 확정한다. 처리 중 재진입한 save는 직전 확정 상태를 본다. 새 수를 포함하려면 dispatch가 true를 반환한 뒤 저장한다. UI의 대상 지정 대기 등 명령 전 선택은 기록되지 않는다. 짧은 로그로 되돌린 런도 저장할 수 있으며, 다시 저장하기 전까지 저장소에는 이전 로그가 남는다.
-- 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다. engineVersion=m0-2b-v3에서 두 효과와 두 명령을 도입했다. rngVersion은 mulberry32-fnv32-v2로 유지한다. 이전 엔진 v1·v2의 동결 저장본은 version_mismatch로 거부한다.
+- 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다. engineVersion=m0-2b-v4에서 턴별 새로고침과 shuffle 패턴을 도입했다. intent 스트림을 추가해 rngVersion은 mulberry32-fnv32-v3이다. 이전 엔진 v1~v3 저장본은 version_mismatch로 거부한다.
 - engineVersion이 달라지면 이전 엔진으로 저장한 판은 이어할 수 없다. 불러오기는 version_mismatch로 거부하며 원본과 백업은 그대로 둔다.
 - load는 저장 키가 없으면 undefined를 반환한다. 읽기는 기본 키와 백업을 변경하지 않는다. save.ts에서 내보내는 SaveError의 code로 원인을 구분한다. 미지원 스키마는 본문 해석 전에 version_mismatch로 거부한다. 스키마 1에서는 봉투와 checksum을 확인한 뒤 engineVersion, contentVersion, rngVersion 불일치를 version_mismatch로 보고한다. JSON·형식·checksum·로그 재실행·체크포인트 오류는 damaged다. 저장소 접근 예외는 그대로 전달한다.
 - save는 새 봉투를 복원 검증한 뒤 기본 키가 있으면 읽을 수 없는 값까지 원문 그대로 pyero:save:v1:backup에 복사하고 기본 키를 쓴다. 백업 쓰기가 실패하면 기본 키는 유지된다. 백업은 한 세대만 유지하므로 다음 저장 때 교체된다.
@@ -183,7 +192,7 @@ game.dispatch({ type: "end_turn", id: "end1" })
 
 ## 재현과 golden 변경 절차
 
-- 런당 한 번 `십진 seed:stream명`의 ASCII 바이트를 FNV-1a 32로 파생한다. map은 예약, combat·reward·shuffle은 각각 위 소비 지점에서만 Mulberry32를 전진시킨다. Fisher–Yates는 끝에서 앞으로, n장에 max(0,n−1)회 소비한다. streams에 state와 누적 draws를 기록한다. 시작점 해시는 주기 분리를 보장하지 않는다.
+- 런당 한 번 `십진 seed:stream명`의 ASCII 바이트를 FNV-1a 32로 파생한다. map과 combat은 예약, intent·reward·shuffle은 각각 위 소비 지점에서만 Mulberry32를 전진시킨다. 카드 Fisher–Yates는 끝에서 앞으로, n장에 max(0,n−1)회 소비한다. streams에 state와 누적 draws를 기록한다. 시작점 해시는 주기 분리를 보장하지 않는다.
 - record()의 engineVersion, rngVersion, contentVersion, commands, streams, trace, turns, finalHash를 모두 비교한다. 객체 키 정렬·배열순 유지 JSON의 UTF-8 FNV-1a 64 지문을 쓴다. UI·시각·로그는 상태에서 제외한다. 런은 전투 상태를 해당 전투 해시로 치환한다. 턴 번호는 전투별로 재시작하고 전투 밖 입력은 0이다. 최초 trace 차이는 턴과 0 기반 인덱스 또는 레코드 끝으로, 상태 단독 차이는 턴별 비교와 최종 해시로 진단한다.
 - 단일 전투는 replay(battle, victory), 전체 런은 replayRun(campaign, expected), 합성은 interaction(key).record로 검사한다. 합성 seed=1, turn=1에서 end_turn 하나를 입력하고 다음 적 시작 진입, 승리 exit 또는 즉시 패배까지 관찰한다. 합성의 trace에는 승리 exit 뒤 알림을 포함하지 않는다.
 - 갱신 전 기존 파일의 해시와 최초 차이를 남긴다. 변경한 요구와 버전, 수치 손계산, 추가·삭제·수정한 행별 이유를 먼저 확인한다. 독립 입력으로 후보를 메모리에 생성하고 기존 trace·턴별 해시·stream·명령을 대조한 후에만 작성자가 의도한 파일에 반영한다. 테스트·CI는 기대 파일을 읽기만 하며 자동 갱신하지 않는다.

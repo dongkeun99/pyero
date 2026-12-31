@@ -1,5 +1,6 @@
 import type { Streams } from "./rng.ts";
 
+export const handRefreshLimit = 3;
 export const removableStatuses = Object.freeze(["leak", "overheat", "weak", "vulnerable"] as const);
 export const retainedStatuses = Object.freeze(["power"] as const);
 export type Status = (typeof removableStatuses | typeof retainedStatuses)[number];
@@ -15,7 +16,7 @@ export type Card = {
   effects: Effect[]; upgraded: Effect[]; exhaust?: boolean;
 };
 export type Intent = { id: string; effects: Effect[]; weight?: number };
-export type Pattern = { mode: "cycle" | "weighted"; actions: Intent[] };
+export type Pattern = { mode: "cycle" | "weighted" | "shuffle"; actions: Intent[] };
 export type Enemy = {
   id: string; hp: number; pattern: Pattern;
   second?: { percent: number; pattern: Pattern };
@@ -42,11 +43,11 @@ export type Phase = "combat_start" | "player_turn_start" | "player_action" | "pl
 export type Zone = "draw" | "hand" | "discard" | "resolving" | "exhaust";
 export type Actor = { hp: number; barrier: number; statuses: Partial<Record<Status, number>> };
 export type Foe = Actor & {
-  id: string; enemy: string; intent: Intent; cursor: number; second: boolean;
+  id: string; enemy: string; intent: Intent; cursor: number; intentBag: number[]; second: boolean;
 };
 export type BattleState = Actor & {
   turn: number; phase: Phase; result: "continue" | "victory" | "defeat";
-  handRefreshUsed: boolean; energy: number; enemies: Foe[]; deck: Instance[]; relics: string[];
+  handRefreshRemaining: number; energy: number; enemies: Foe[]; deck: Instance[]; relics: string[];
   zones: Record<Zone, string[]>; streams: Streams;
 };
 export type Row = { turn: number; event: string; [field: string]: string | number };

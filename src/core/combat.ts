@@ -1,7 +1,7 @@
 import { EffectQueue } from "./effect-queue.ts";
 import { stateHash } from "./hash.ts";
 import { next, shuffle } from "./rng.ts";
-import { removableStatuses } from "./types.ts";
+import { handRefreshLimit, removableStatuses } from "./types.ts";
 import type { Battle, BattleState, Command, Effect, Foe, Phase, Row, Status, Zone } from "./types.ts";
 
 type Unit = Foe | BattleState;
@@ -184,6 +184,7 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
   }
   function startTurn() {
     enter("player_turn_start");
+    s.handRefreshRemaining = handRefreshLimit;
     s.energy = rules.energy;
     log("energy:reset", { energy: s.energy });
     draw(rules.draw);
@@ -196,17 +197,26 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
       if (!a.second && def.second && a.hp * 100 <= def.hp * def.second.percent) {
         a.second = true;
         a.cursor = 0;
+        a.intentBag = [];
       }
       const { actions, mode } = a.second ? def.second!.pattern : def.pattern;
-      const roll = next(streams.combat);
+      const roll = next(streams.intent);
       if (mode === "cycle") {
         a.intent = actions[a.cursor]!;
         a.cursor = (a.cursor + 1) % actions.length;
+      } else if (mode === "shuffle") {
+        // Lazy Fisher?Yates: choose only the announced action, once per living slot.
+        if (!a.intentBag.length) a.intentBag = actions.map((_, i) => i);
+        const bag = a.intentBag;
+        const index = Math.floor(roll * bag.length);
+        a.intent = actions[bag[index]!]!;
+        bag[index] = bag[bag.length - 1]!;
+        bag.pop();
       } else {
         let ticket = Math.floor(roll * actions.reduce((sum, x) => sum + (x.weight ?? 1), 0));
         a.intent = actions.find(x => (ticket -= x.weight ?? 1) < 0)!;
       }
-      log("intent:set", { actor: a.id, intent: a.intent.id, draws: streams.combat.draws });
+      log("intent:set", { actor: a.id, intent: a.intent.id, draws: streams.intent.draws });
     }
   }
 
@@ -223,7 +233,7 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
     const discarded = zones.hand.length;
     for (const card of [...zones.hand]) move(card, "hand", "discard");
     const shuffled = draw(discarded);
-    s.handRefreshUsed = true;
+    s.handRefreshRemaining--;
     log("hand:refresh", { discarded, drawn: zones.hand.length, shuffled: Number(shuffled) });
     return;
   }

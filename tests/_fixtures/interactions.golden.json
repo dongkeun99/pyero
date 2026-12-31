@@ -1,260 +1,2154 @@
 {
-  "base": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"cc2e2a22b2798a1d"}],"finalHash":"cc2e2a22b2798a1d","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":30,"after":27},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":27,"after":21},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
-  ]},
-  "V1": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"a51f38be3eb720af"}],"finalHash":"a51f38be3eb720af","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":2,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"player","cause":"enemyA:leak_burst"},
-    {"turn":1,"event":"queue:discarded","pending":1,"effects":"[\"enemyA:relic:circuit:draw\"]","reason":"player_death"},
-    {"turn":1,"event":"combat:end","result":"defeat"}
-  ]},
-  "V2": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"0b0fc6b3709e3aa3"}],"finalHash":"0b0fc6b3709e3aa3","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":30,"after":27},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":27,"after":21},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"}
-  ]},
-  "V3": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"09acbcf25eea12a9"}],"finalHash":"09acbcf25eea12a9","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":30,"after":27},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":8,"after":9},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":9,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":9,"absorbed":0,"before":27,"after":18},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":9,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
-  ]},
-  "V4": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"297a7d2476b25ae6"}],"finalHash":"297a7d2476b25ae6","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":5,"after":2},
-    {"turn":1,"event":"status:decay","actor":"enemyA","status":"leak","before":3,"after":2},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":30,"after":24},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":2,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
-  ]},
-  "V5": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"32af5007420ececd"}],"finalHash":"32af5007420ececd","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":30,"after":27},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":27,"after":21},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
-  ]},
-  "V6": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"d368122b68d37994"}],"finalHash":"d368122b68d37994","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"status:tick","actor":"enemyB","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyB","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyB","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyB","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyB","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyB"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":30,"after":27},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyB","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyB:leak_burst","target":"player","damage":3,"absorbed":0,"before":27,"after":24},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:move","card":"c17","from":"draw","to":"hand"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":24,"after":18},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"}
-  ]},
-  "V7": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"fd347d3e4a42ae71"}],"finalHash":"fd347d3e4a42ae71","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"status:tick","actor":"enemyB","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyB","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyB","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyB","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyB","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyB"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":0,"before":4,"after":1},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"trigger:enqueue","on":"draw","owner":"probe","effect":"attack","cause":""},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyB","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyB:leak_burst","target":"player","damage":3,"absorbed":0,"before":1,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"player","cause":"enemyB:leak_burst"},
-    {"turn":1,"event":"queue:discarded","pending":2,"effects":"[\"enemyB:relic:circuit:draw\",\"probe:attack\"]","reason":"player_death"},
-    {"turn":1,"event":"combat:end","result":"defeat"}
-  ]},
-  "barrier": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"2ad1cdbf41ddc926"}],"finalHash":"2ad1cdbf41ddc926","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":3,"absorbed":3,"before":30,"after":30},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":30,"after":24},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
-  ]},
-  "modifiers": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"76a8db3ac9994039"}],"finalHash":"76a8db3ac9994039","trace":[
-    {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
-    {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
-    {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
-    {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
-    {"turn":1,"event":"damage:dealt","source":"status:leak","target":"enemyA","damage":3,"absorbed":0,"before":3,"after":0},
-    {"turn":1,"event":"death:confirmed","actor":"enemyA","cause":"status:leak"},
-    {"turn":1,"event":"status:decay_skipped","actor":"enemyA","status":"leak","reason":"dead"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"enemyA","effect":"leak_burst"},
-    {"turn":1,"event":"trigger:enqueue","on":"death","owner":"relic:circuit","effect":"draw","cause":"enemyA"},
-    {"turn":1,"event":"status:decay","actor":"player","status":"vulnerable","before":2,"after":1},
-    {"turn":1,"event":"effect:resolve","effect":"leak_burst","source":"enemyA","target":"player","base":3},
-    {"turn":1,"event":"damage:dealt","source":"enemyA:leak_burst","target":"player","damage":5,"absorbed":0,"before":30,"after":25},
-    {"turn":1,"event":"effect:resolve","effect":"draw","count":1,"source":"relic:circuit"},
-    {"turn":1,"event":"zone:shuffle","from":"discard","count":3,"rng":"shuffle","draws":2},
-    {"turn":1,"event":"zone:move","card":"c11","from":"draw","to":"hand"},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":3},
-    {"turn":1,"event":"trigger:enqueue","on":"player_turn_end","owner":"relic:core","effect":"overheat","cause":"player"},
-    {"turn":1,"event":"effect:resolve","effect":"overheat","source":"relic:core","target":"player","amount":1},
-    {"turn":1,"event":"status:apply","actor":"player","status":"overheat","before":5,"after":6},
-    {"turn":1,"event":"queue:drained","pending":0,"stage":4},
-    {"turn":1,"event":"status:threshold","actor":"player","status":"overheat","stacks":6,"threshold":6},
-    {"turn":1,"event":"damage:dealt","source":"status:overheat","target":"player","damage":6,"absorbed":0,"before":25,"after":19},
-    {"turn":1,"event":"status:set","actor":"player","status":"overheat","before":6,"after":0},
-    {"turn":1,"event":"combat:check_end","alive":1,"result":"continue"},
-    {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
-    {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
-  ]}
+  "base": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 30,
+        "after": 27
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 27,
+        "after": 21
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 1,
+        "result": "continue"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "enemy_turn_start"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "ac1979de85f89bf3"
+      }
+    ],
+    "finalHash": "ac1979de85f89bf3"
+  },
+  "V1": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 1492097691,
+        "draws": 0
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 2,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "player",
+        "cause": "enemyA:leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "queue:discarded",
+        "pending": 1,
+        "effects": "[\"enemyA:relic:circuit:draw\"]",
+        "reason": "player_death"
+      },
+      {
+        "turn": 1,
+        "event": "combat:end",
+        "result": "defeat"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "842a829a256405a9"
+      }
+    ],
+    "finalHash": "842a829a256405a9"
+  },
+  "V2": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 30,
+        "after": 27
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 27,
+        "after": 21
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 0,
+        "result": "victory"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "d6b6a751879e76c3"
+      }
+    ],
+    "finalHash": "d6b6a751879e76c3"
+  },
+  "V3": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 30,
+        "after": 27
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 8,
+        "after": 9
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 9,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 9,
+        "absorbed": 0,
+        "before": 27,
+        "after": 18
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 9,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 1,
+        "result": "continue"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "enemy_turn_start"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "5ae864dbf38cef23"
+      }
+    ],
+    "finalHash": "5ae864dbf38cef23"
+  },
+  "V4": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 1492097691,
+        "draws": 0
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 5,
+        "after": 2
+      },
+      {
+        "turn": 1,
+        "event": "status:decay",
+        "actor": "enemyA",
+        "status": "leak",
+        "before": 3,
+        "after": 2
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 30,
+        "after": 24
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 2,
+        "result": "continue"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "enemy_turn_start"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "8606db94ed2d6d20"
+      }
+    ],
+    "finalHash": "8606db94ed2d6d20"
+  },
+  "V5": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 1492097691,
+        "draws": 0
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 30,
+        "after": 27
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 27,
+        "after": 21
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 1,
+        "result": "continue"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "enemy_turn_start"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "5d880fe01dd41957"
+      }
+    ],
+    "finalHash": "5d880fe01dd41957"
+  },
+  "V6": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyB",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyB",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyB",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyB",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyB",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyB"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 30,
+        "after": 27
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyB",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyB:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 27,
+        "after": 24
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c17",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 24,
+        "after": 18
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 0,
+        "result": "victory"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "e5fd03016e908b7e"
+      }
+    ],
+    "finalHash": "e5fd03016e908b7e"
+  },
+  "V7": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyB",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyB",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyB",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyB",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyB",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyB"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 4,
+        "after": 1
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "draw",
+        "owner": "probe",
+        "effect": "attack",
+        "cause": ""
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyB",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyB:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 1,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "player",
+        "cause": "enemyB:leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "queue:discarded",
+        "pending": 2,
+        "effects": "[\"enemyB:relic:circuit:draw\",\"probe:attack\"]",
+        "reason": "player_death"
+      },
+      {
+        "turn": 1,
+        "event": "combat:end",
+        "result": "defeat"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "59cee16fbd49420d"
+      }
+    ],
+    "finalHash": "59cee16fbd49420d"
+  },
+  "barrier": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 3,
+        "absorbed": 3,
+        "before": 30,
+        "after": 30
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 30,
+        "after": 24
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 1,
+        "result": "continue"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "enemy_turn_start"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "40c7ea404ff548b2"
+      }
+    ],
+    "finalHash": "40c7ea404ff548b2"
+  },
+  "modifiers": {
+    "engineVersion": "m0-2b-v4",
+    "rngVersion": "mulberry32-fnv32-v3",
+    "contentVersion": "interaction-v1",
+    "commands": [
+      {
+        "type": "end_turn",
+        "id": "end"
+      }
+    ],
+    "streams": {
+      "map": {
+        "state": 1269777212,
+        "draws": 0
+      },
+      "combat": {
+        "state": 1043179582,
+        "draws": 0
+      },
+      "intent": {
+        "state": 4073507496,
+        "draws": 0
+      },
+      "reward": {
+        "state": 3426564285,
+        "draws": 0
+      },
+      "shuffle": {
+        "state": 860262021,
+        "draws": 2
+      }
+    },
+    "trace": [
+      {
+        "turn": 1,
+        "event": "command:accepted",
+        "type": "end_turn",
+        "id": "end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c04",
+        "from": "hand",
+        "to": "discard"
+      },
+      {
+        "turn": 1,
+        "event": "status:tick",
+        "actor": "enemyA",
+        "status": "leak",
+        "stacks": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:leak",
+        "target": "enemyA",
+        "damage": 3,
+        "absorbed": 0,
+        "before": 3,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "death:confirmed",
+        "actor": "enemyA",
+        "cause": "status:leak"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay_skipped",
+        "actor": "enemyA",
+        "status": "leak",
+        "reason": "dead"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "enemyA",
+        "effect": "leak_burst"
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "death",
+        "owner": "relic:circuit",
+        "effect": "draw",
+        "cause": "enemyA"
+      },
+      {
+        "turn": 1,
+        "event": "status:decay",
+        "actor": "player",
+        "status": "vulnerable",
+        "before": 2,
+        "after": 1
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "leak_burst",
+        "source": "enemyA",
+        "target": "player",
+        "base": 3
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "enemyA:leak_burst",
+        "target": "player",
+        "damage": 5,
+        "absorbed": 0,
+        "before": 30,
+        "after": 25
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "draw",
+        "count": 1,
+        "source": "relic:circuit"
+      },
+      {
+        "turn": 1,
+        "event": "zone:shuffle",
+        "from": "discard",
+        "count": 3,
+        "rng": "shuffle",
+        "draws": 2
+      },
+      {
+        "turn": 1,
+        "event": "zone:move",
+        "card": "c11",
+        "from": "draw",
+        "to": "hand"
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 3
+      },
+      {
+        "turn": 1,
+        "event": "trigger:enqueue",
+        "on": "player_turn_end",
+        "owner": "relic:core",
+        "effect": "overheat",
+        "cause": "player"
+      },
+      {
+        "turn": 1,
+        "event": "effect:resolve",
+        "effect": "overheat",
+        "source": "relic:core",
+        "target": "player",
+        "amount": 1
+      },
+      {
+        "turn": 1,
+        "event": "status:apply",
+        "actor": "player",
+        "status": "overheat",
+        "before": 5,
+        "after": 6
+      },
+      {
+        "turn": 1,
+        "event": "queue:drained",
+        "pending": 0,
+        "stage": 4
+      },
+      {
+        "turn": 1,
+        "event": "status:threshold",
+        "actor": "player",
+        "status": "overheat",
+        "stacks": 6,
+        "threshold": 6
+      },
+      {
+        "turn": 1,
+        "event": "damage:dealt",
+        "source": "status:overheat",
+        "target": "player",
+        "damage": 6,
+        "absorbed": 0,
+        "before": 25,
+        "after": 19
+      },
+      {
+        "turn": 1,
+        "event": "status:set",
+        "actor": "player",
+        "status": "overheat",
+        "before": 6,
+        "after": 0
+      },
+      {
+        "turn": 1,
+        "event": "combat:check_end",
+        "alive": 1,
+        "result": "continue"
+      },
+      {
+        "turn": 1,
+        "event": "phase:exit",
+        "phase": "player_turn_end"
+      },
+      {
+        "turn": 1,
+        "event": "phase:enter",
+        "phase": "enemy_turn_start"
+      }
+    ],
+    "turns": [
+      {
+        "turn": 1,
+        "hash": "3f3f40a3a3fed653"
+      }
+    ],
+    "finalHash": "3f3f40a3a3fed653"
+  }
 }

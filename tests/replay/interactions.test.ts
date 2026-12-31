@@ -19,7 +19,7 @@ for (const key of cases) test("replay golden §13 " + key, () => {
   assert.equal(state.result, !state.hp ? "defeat" : ["V2", "V6"].includes(key) ? "victory" : "continue");
   const shuffled = key !== "V1" && key !== "V4" && key !== "V5";
   const before = seedStreams(1);
-  for (const name of ["combat", "map", "reward"] as const) assert.deepEqual(state.streams[name], before[name]);
+  for (const name of ["combat", "intent", "map", "reward"] as const) assert.deepEqual(state.streams[name], before[name]);
   assert.equal(state.streams.shuffle.draws, shuffled ? 2 : 0);
   assert.equal(trace.filter(r => r.event === "zone:shuffle").length, Number(shuffled));
   assert.deepEqual(Object.values(state.zones).flat().sort(), key === "V5" ? [] : ["c04", "c11", "c17"]);
