@@ -1,5 +1,5 @@
 {
-  "engineVersion": "m0-2b-v2",
+  "engineVersion": "m0-2b-v3",
   "rngVersion": "mulberry32-fnv32-v2",
   "contentVersion": "fixture-attack-v2",
   "commands": [
@@ -109,18 +109,18 @@
   "turns": [
     {
       "turn": 1,
-      "hash": "c71611561fcfd056"
+      "hash": "090b78f7e8208cf0"
     },
     {
       "turn": 2,
-      "hash": "41cbbc1971688ed8"
+      "hash": "17b60ff2f8e6626e"
     },
     {
       "turn": 3,
-      "hash": "0fb828417a81ff9a"
+      "hash": "bf6537d2b605e26c"
     }
   ],
-  "finalHash": "0fb828417a81ff9a",
+  "finalHash": "bf6537d2b605e26c",
   "trace": [
     {"turn":1,"event":"command:accepted","type":"run_start","id":"start"},
     {"turn":1,"event":"phase:enter","phase":"combat_start"},

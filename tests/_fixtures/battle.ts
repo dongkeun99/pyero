@@ -6,7 +6,7 @@ export const battle: Battle = {
   contentVersion: "fixture-attack-v2",
   rules: { draw: 5, energy: 3, threshold: 6, cap: 99 },
   cards: [{ id: "pulse", cost: 2, target: "chosen", effects: [attack(6)], upgraded: [attack(9)] }],
-  playerHp: 15,
+  playerHp: 15, maxHp: 15,
   enemies: [{ id: "unit", hp: 17, pattern: { mode: "weighted", actions: [
     { id: "light", effects: [attack(3, "player")] },
     { id: "heavy", effects: [attack(5, "player")] },

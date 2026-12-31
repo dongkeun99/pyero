@@ -13,6 +13,7 @@ export type Campaign = Catalog & {
 };
 export type RunCommand = Action | Start | ({ id: string } & (
   | { type: "map_select"; node: string; choice?: "reward" | "rest" }
+  | { type: "reward_reroll" }
   | { type: "reward_pick"; card: string } | { type: "reward_skip" }
   | { type: "relic_pick"; relic: string } | { type: "relic_skip" }
   | { type: "rest_choose"; action: "upgrade"; card: string }
@@ -21,7 +22,7 @@ export type RunCommand = Action | Start | ({ id: string } & (
 type Run = {
   screen: "map" | "battle" | "reward" | "relic" | "rest" | "victory" | "defeat";
   index: number; hp: number; deck: Instance[]; relics: string[]; streams: Streams;
-  options: string[]; battle: BattleState | null;
+  rewardRerollUsed: boolean; options: string[]; battle: BattleState | null;
 };
 export type Snapshot = ReadonlyView<Run>;
 
@@ -74,7 +75,10 @@ export function createRun(input: Campaign) {
     }
     s.battle = null;
     s.screen = "reward";
-    const available = [...c.rewardPool];
+    dealRewards(s, [...c.rewardPool]);
+  }
+  function dealRewards(s: Run, available: string[]) {
+    s.options = [];
     for (let i = 0; i < c.rewardCount; i++) {
       const pick = Math.floor(next(s.streams.reward) * available.length);
       s.options.push(available.splice(pick, 1)[0]!);
@@ -102,7 +106,8 @@ export function createRun(input: Campaign) {
       rows.shift(); // combat initialization is automatic
       return { type, id, node: n.node };
     }
-    if (s.screen === "battle" && s.battle && "placement" in n && (type === "play_card" || type === "end_turn")) {
+    if (s.screen === "battle" && s.battle && "placement" in n &&
+      (type === "play_card" || type === "end_turn" || type === "hand_refresh")) {
       const config = { ...c, placement: n.placement, playerHp: s.hp };
       const command = validate(raw, config, s.battle);
       if (!command || command.type === "run_start") return;
@@ -112,6 +117,14 @@ export function createRun(input: Campaign) {
       return command;
     }
     if (s.screen === "reward") {
+      if (type === "reward_reroll" && !s.rewardRerollUsed) {
+        const available = c.rewardPool.filter(card => !s.options.includes(card));
+        if (available.length < c.rewardCount) return;
+        dealRewards(s, available);
+        s.rewardRerollUsed = true;
+        rows.push({ turn: 0, event: "reward:reroll", options: JSON.stringify(s.options), draws: s.streams.reward.draws });
+        return { type, id };
+      }
       if (type === "reward_pick") {
         const card = raw.card;
         if (!s.options.includes(card)) return;
@@ -167,7 +180,7 @@ export function createRun(input: Campaign) {
         const command = validate(raw, { ...c, playerHp: c.maxHp, placement: c.map[0].placement });
         if (!command || command.type !== type || canonical(command) !== canonical(startCommand(c, command.seed, id))) return false;
         current = { screen: "map", index: 0, hp: c.maxHp, deck: structuredClone(command.deck),
-          relics: [...command.relics], streams: seedStreams(command.seed), battle: null, options: [] };
+          relics: [...command.relics], streams: seedStreams(command.seed), battle: null, options: [], rewardRerollUsed: false };
         trace.push({ turn: 0, event: "command:accepted", type, id });
         commands.push(command);
         return true;
@@ -178,7 +191,7 @@ export function createRun(input: Campaign) {
       const completed: typeof turns = [];
       const command = apply(state, raw, rows, completed);
       if (!command || command.type !== type || command.id !== id) return false;
-      if (type !== "end_turn" && type !== "play_card") rows.unshift({ turn: 0, event: "command:accepted", type, id });
+      if (current.screen !== "battle") rows.unshift({ turn: 0, event: "command:accepted", type, id });
       if (current.screen !== state.screen) rows.push({ turn: state.battle?.turn ?? 0, event: "screen",
         screen: state.screen, index: state.index, options: JSON.stringify(state.options) });
       for (const row of rows) trace.push(row);

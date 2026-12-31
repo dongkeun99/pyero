@@ -91,13 +91,21 @@ for (const first of ["reward", "rest"] as const) for (const second of ["reward",
   });
 }
 
-test("pre-change map save loads and survives the next battle save verbatim", () => {
+test("v2 map save is refused and backed up verbatim on replacement", () => {
   const old = readFileSync(new URL("../_fixtures/save-map-pre-anytime.json", import.meta.url), "utf8");
   const store = memory();
   store.setItem(saveKey, old);
-  const run = load(c, store)!;
+  const { checksum, ...data } = JSON.parse(old);
+  assert.equal(checksum, fingerprint(canonical(data)));
+  assert.equal(data.engineVersion, "m0-2b-v2");
+  assert.equal(data.payload.finalHash, "1cfd7ed33de73c1f");
+  assert.throws(() => load(c, store), e => e instanceof SaveError && e.code === "version_mismatch");
+  assert.equal(store.getItem(saveKey), old);
+  assert.equal(store.getItem(saveKey + ":backup"), null);
+  const run = createRun(c);
+  for (const cmd of data.payload.commands) assert.ok(run.dispatch(cmd));
   assert.equal(run.snapshot()?.screen, "map");
-  assert.equal(run.record().finalHash, "1cfd7ed33de73c1f");
+  assert.equal(run.record().finalHash, "94727fc80d7f8ab8");
   assert.ok(run.dispatch({ type: "map_select", id: "next", node: "N2" }));
   save(c, store, run, "later");
   assert.equal(store.getItem(saveKey + ":backup"), old);
@@ -158,7 +166,7 @@ test("reentrant save sees only the last committed command", () => {
 
 const frozen = readFileSync(new URL("../_fixtures/save-v1.json", import.meta.url), "utf8");
 
-test("schema v1 reload preserves the frozen payload", () => {
+test("schema v1 retains payload fields and updates only the run hash", () => {
   const { checksum, ...old } = JSON.parse(frozen);
   assert.equal(checksum, fingerprint(canonical(old)));
   assert.equal(old.engineVersion, "m0-2b-v1");
@@ -167,7 +175,8 @@ test("schema v1 reload preserves the frozen payload", () => {
   assert.ok(fresh.dispatch(startCommand(c, 11, "start")));
   save(c, store, fresh, old.savedAt);
   const original = store.getItem(saveKey)!;
-  assert.deepEqual(JSON.parse(original).payload, old.payload);
+  assert.equal(JSON.parse(original).schemaVersion, 1);
+  assert.deepEqual(JSON.parse(original).payload, { ...old.payload, finalHash: "f35433f3f8c6d389" });
   const run = load(c, store)!;
   save(c, store, run, "later");
   assert.deepEqual(load(c, store)?.snapshot(), run.snapshot());

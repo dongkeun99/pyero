@@ -11,7 +11,7 @@ export type Case = typeof cases[number];
 export function setup(key: Case) {
   const pair = key === "V6" || key === "V7";
   const config: Battle = {
-    ...structuredClone(battle), contentVersion: "interaction-v1", playerHp: 30,
+    ...structuredClone(battle), contentVersion: "interaction-v1", playerHp: 30, maxHp: 30,
     enemies: [
       { ...battle.enemies[0]!, id: "colony", hp: key === "V4" ? 5 : 3, death: "leak_burst" },
       { ...battle.enemies[0]!, hp: 10 },

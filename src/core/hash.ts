@@ -28,7 +28,7 @@ export function stateHash(state: BattleState): string {
   const { draw, hand, discard, resolving, exhaust } = zones;
   const { map, combat, reward, shuffle } = streams;
   const data = canonical({
-    turn, phase, result, hp, energy,
+    turn, phase, result, hp, energy, handRefreshUsed: state.handRefreshUsed,
     barrier: state.barrier, statuses: statuses(state), relics: state.relics,
     deck: state.deck.map(({ id, card, upgraded }) => ({ id, card, upgraded })),
     enemies: enemies.map(e => ({

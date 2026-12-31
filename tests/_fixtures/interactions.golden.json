@@ -1,5 +1,5 @@
 {
-  "base": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"7fda4497d9124617"}],"finalHash":"7fda4497d9124617","trace":[
+  "base": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"cc2e2a22b2798a1d"}],"finalHash":"cc2e2a22b2798a1d","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -26,7 +26,7 @@
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
   ]},
-  "V1": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"0c2f704b5e3d9581"}],"finalHash":"0c2f704b5e3d9581","trace":[
+  "V1": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"a51f38be3eb720af"}],"finalHash":"a51f38be3eb720af","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -42,7 +42,7 @@
     {"turn":1,"event":"queue:discarded","pending":1,"effects":"[\"enemyA:relic:circuit:draw\"]","reason":"player_death"},
     {"turn":1,"event":"combat:end","result":"defeat"}
   ]},
-  "V2": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"166c75a9fb7d0a41"}],"finalHash":"166c75a9fb7d0a41","trace":[
+  "V2": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"0b0fc6b3709e3aa3"}],"finalHash":"0b0fc6b3709e3aa3","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -68,7 +68,7 @@
     {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"}
   ]},
-  "V3": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"61a75fc9f6c32137"}],"finalHash":"61a75fc9f6c32137","trace":[
+  "V3": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"09acbcf25eea12a9"}],"finalHash":"09acbcf25eea12a9","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -95,7 +95,7 @@
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
   ]},
-  "V4": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"20adcf0b00e88fa8"}],"finalHash":"20adcf0b00e88fa8","trace":[
+  "V4": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"297a7d2476b25ae6"}],"finalHash":"297a7d2476b25ae6","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -114,7 +114,7 @@
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
   ]},
-  "V5": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"6a79bb895468562b"}],"finalHash":"6a79bb895468562b","trace":[
+  "V5": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":1492097691,"draws":0}},"turns":[{"turn":1,"hash":"32af5007420ececd"}],"finalHash":"32af5007420ececd","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"status:tick","actor":"enemyA","status":"leak","stacks":3},
@@ -138,7 +138,7 @@
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
   ]},
-  "V6": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"b6a1a8b41cacffa6"}],"finalHash":"b6a1a8b41cacffa6","trace":[
+  "V6": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"d368122b68d37994"}],"finalHash":"d368122b68d37994","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -174,7 +174,7 @@
     {"turn":1,"event":"combat:check_end","alive":0,"result":"victory"},
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"}
   ]},
-  "V7": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"1b67a2bfcaef4fd7"}],"finalHash":"1b67a2bfcaef4fd7","trace":[
+  "V7": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"fd347d3e4a42ae71"}],"finalHash":"fd347d3e4a42ae71","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -202,7 +202,7 @@
     {"turn":1,"event":"queue:discarded","pending":2,"effects":"[\"enemyB:relic:circuit:draw\",\"probe:attack\"]","reason":"player_death"},
     {"turn":1,"event":"combat:end","result":"defeat"}
   ]},
-  "barrier": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"cfa9cfd71f6065b4"}],"finalHash":"cfa9cfd71f6065b4","trace":[
+  "barrier": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"2ad1cdbf41ddc926"}],"finalHash":"2ad1cdbf41ddc926","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},
@@ -229,7 +229,7 @@
     {"turn":1,"event":"phase:exit","phase":"player_turn_end"},
     {"turn":1,"event":"phase:enter","phase":"enemy_turn_start"}
   ]},
-  "modifiers": {"engineVersion":"m0-2b-v2","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"d9ae9118cb2223df"}],"finalHash":"d9ae9118cb2223df","trace":[
+  "modifiers": {"engineVersion":"m0-2b-v3","rngVersion":"mulberry32-fnv32-v2","contentVersion":"interaction-v1","commands":[{"type":"end_turn","id":"end"}],"streams":{"map":{"state":1269777212,"draws":0},"combat":{"state":1043179582,"draws":0},"reward":{"state":3426564285,"draws":0},"shuffle":{"state":860262021,"draws":2}},"turns":[{"turn":1,"hash":"76a8db3ac9994039"}],"finalHash":"76a8db3ac9994039","trace":[
     {"turn":1,"event":"command:accepted","type":"end_turn","id":"end"},
     {"turn":1,"event":"phase:enter","phase":"player_turn_end"},
     {"turn":1,"event":"zone:move","card":"c04","from":"hand","to":"discard"},

@@ -1,6 +1,7 @@
 import { EffectQueue } from "./effect-queue.ts";
 import { stateHash } from "./hash.ts";
 import { next, shuffle } from "./rng.ts";
+import { removableStatuses } from "./types.ts";
 import type { Battle, BattleState, Command, Effect, Foe, Phase, Row, Status, Zone } from "./types.ts";
 
 type Unit = Foe | BattleState;
@@ -47,12 +48,17 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
     log("zone:shuffle", { from, count: zones.draw.length, rng: "shuffle", draws: streams.shuffle.draws });
   }
   function draw(count: number) {
+    let shuffled = false;
     for (let i = 0; i < count && s.hp; i++) {
-      if (!zones.draw.length && zones.discard.length) mix("discard");
+      if (!zones.draw.length && zones.discard.length) {
+        mix("discard");
+        shuffled = true;
+      }
       if (!zones.draw.length) break;
       move(zones.draw[0]!, "draw", "hand");
       if (probe?.afterDraw) enqueue(probe.afterDraw, s, "probe", "draw");
     }
+    return shuffled;
   }
   function status(a: Unit, key: Status, value: number, event: string) {
     if (!a.hp) return;
@@ -131,6 +137,21 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
         draw(e.amount);
         return;
       }
+      if (e.kind === "cleanse") {
+        log("effect:resolve", { effect, source, target: "player" });
+        for (const key of removableStatuses) {
+          if (s.statuses[key] !== undefined) status(s, key, 0, "status:remove");
+        }
+        return;
+      }
+      if (e.kind === "heal") {
+        log("effect:resolve", { effect, source, target: "player", amount: e.amount });
+        const before = s.hp;
+        const actual = Math.min(e.amount, battle.maxHp - before);
+        s.hp += actual;
+        log("heal", { before, actual, after: s.hp });
+        return;
+      }
       const targets = e.target === "all" ? s.enemies.filter(alive)
         : e.target === "self" ? [actor] : e.target === "player" ? [s]
         : s.enemies.filter(a => cmd.type === "play_card" && a.id === cmd.target && alive(a));
@@ -196,6 +217,14 @@ export function resolve(s: BattleState, battle: Battle, cmd: Command, rows: Row[
     chooseIntents();
     exit();
     startTurn();
+    return;
+  }
+  if (cmd.type === "hand_refresh") {
+    const discarded = zones.hand.length;
+    for (const card of [...zones.hand]) move(card, "hand", "discard");
+    const shuffled = draw(discarded);
+    s.handRefreshUsed = true;
+    log("hand:refresh", { discarded, drawn: zones.hand.length, shuffled: Number(shuffled) });
     return;
   }
   if (cmd.type === "play_card") {

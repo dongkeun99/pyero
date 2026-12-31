@@ -4,7 +4,7 @@ import { resolve } from "./combat.ts";
 import type { Battle, BattleState, Command, Effect, Pattern, Row, Start } from "./types.ts";
 export type { Battle, BattleState, Command } from "./types.ts";
 
-export const engineVersion = "m0-2b-v2";
+export const engineVersion = "m0-2b-v3";
 export const validId = (id: string) => typeof id === "string" && id.trim().length > 0;
 const validIds = (ids: string[]) => Array.isArray(ids) && Array.from(ids).every(validId)
   && new Set(ids).size === ids.length;
@@ -14,7 +14,9 @@ const positive = (n: number) => natural(n) && n > 0;
 export function validateBattle(b: Battle) {
   function effects(list: Effect[], owner: "card" | "enemy" | "relic", chosen = false) {
     return list.length && list.every(e => {
+      if (e.kind === "cleanse") return owner === "card" && e.target === "self" && !("amount" in e);
       if (!natural(e.amount)) return false;
+      if (e.kind === "heal") return owner === "card" && e.target === "self";
       if (e.kind === "draw") return owner !== "enemy";
       if (!["self", "player", "chosen", "all"].includes(e.target)
         || (e.target === "chosen" && !chosen) || (owner === "enemy" && e.target === "all")) return false;
@@ -30,7 +32,8 @@ export function validateBattle(b: Battle) {
       && positive(p.actions.reduce((n, a) => n + (a.weight ?? 1), 0));
   }
   const { placement, rules, cards, enemies, relics } = b;
-  if (!validId(b.contentVersion) || !positive(b.playerHp) || !natural(rules.energy)
+  if (!validId(b.contentVersion) || !positive(b.playerHp) || !positive(b.maxHp) || b.playerHp > b.maxHp
+    || !natural(rules.energy)
     || !natural(rules.draw) || !positive(rules.threshold) || !positive(rules.cap)
     || !placement.length || placement.length > 3 || !validIds(placement.map(p => p.id))
     || !placement.every(p => !["player", "self", "all"].includes(p.id) && enemies.some(e => e.id === p.enemy))
@@ -46,7 +49,7 @@ export function validateBattle(b: Battle) {
 export function initial(start: Start, battle: Battle, streams: Streams = seedStreams(start.seed)): BattleState {
   return {
     turn: 1, phase: "combat_start", result: "continue", hp: battle.playerHp, energy: 0,
-    barrier: 0, statuses: {}, deck: start.deck, relics: start.relics,
+    handRefreshUsed: false, barrier: 0, statuses: {}, deck: start.deck, relics: start.relics,
     enemies: battle.placement.map(p => {
       const def = battle.enemies.find(e => e.id === p.enemy)!;
       return { id: p.id, enemy: p.enemy, hp: def.hp, barrier: 0, statuses: {},
@@ -71,6 +74,7 @@ export function validate(input: Command, battle: Battle, state?: BattleState): C
     return { type, id, seed, deck: instances, relics: owned };
   }
   if (state?.phase !== "player_action") return;
+  if (type === "hand_refresh" && !state.handRefreshUsed) return { type, id };
   if (type === "end_turn") return { type, id };
   if (type === "play_card") {
     const { card, target } = input;

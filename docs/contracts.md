@@ -57,7 +57,18 @@ type Effect =
   | { kind: "attack" | "barrier", target: Target, amount: number }
   | { kind: "status", target: Target, status: Status, amount: number }
   | { kind: "draw", amount: number }
+  | { kind: "heal", target: "self", amount: number }
+  | { kind: "cleanse", target: "self" }
 ```
+
+단일 전투 Battle은 양의 안전 정수 playerHp와 maxHp를 요구한다. playerHp > maxHp는 거부한다. 캠페인은 현재 HP로 전투를 시작하고 고정 상한은 항상 Campaign.maxHp를 사용한다.
+
+아래 두 효과는 카드의 기본·강화 배열에서만 허용한다. 적·유물과 self 외 대상은 거부한다. 각 효과는 FIFO 한 작업이다. 생존 확인 후 effect:resolve에 effect(종류), source(카드 인스턴스 ID), target="player"를 남긴다. 플레이어 사망으로 폐기된 작업에는 이 행도 없다.
+
+| 종류 | 검증과 해결 순서 | trace |
+|---|---|---|
+| heal | amount는 0 이상 안전 정수. actual = min(amount, maxHp − hp)를 먼저 계산한 후 hp에 더한다 | effect:resolve에 요청량 amount를 포함한다. 이어 heal에 before, actual, after를 기록한다. 만피도 actual=0으로 기록한다 |
+| cleanse | 공통 수량 검사 전에 분기한다. amount 필드가 있으면 0도 거부한다. removableStatuses 순서대로 leak → overheat → weak → vulnerable 중 있는 키만 삭제한다. retainedStatuses의 power와 방벽은 유지한다. 감소 단계를 실행하지 않으며 후속 부여는 정상 처리한다 | effect:resolve에 amount가 없다. 삭제마다 status:remove에 actor="player", status, before, after=0을 기록한다. 비어 있으면 resolve로 끝난다 |
 
 - attack은 일반 공격, barrier는 방벽 획득, status는 양의 방향 합산, draw는 플레이어가 amount장 뽑기다. 복합 행동은 effects 배열로 표현한다. 임의 콜백·지연·재추첨·카드 복제·탐색·비용 변경은 없다.
 - self는 발생원(카드·유물은 플레이어), player는 플레이어다. chosen은 target이 chosen인 카드에 한해 입력으로 지정한 생존 적이다. all은 해결 시 생존 적 전원에게 배치순 적용한다. 적 행동에는 self와 player만 쓰며 draw는 금지한다. 과열은 플레이어에게만 부여한다.
@@ -137,7 +148,9 @@ const example: Campaign = {
 | run_start | `startCommand(campaign, seed, id)` 사용. uint32 seed, 시작 덱 순서의 deck=[{id:"c01",card:"pulse",upgraded:false},…], relics=[시작 유물 ID]. 선언과 일치해야 한다 |
 | map_select | map에서 다음 node("N1"~"N6")만. N3·N5에만 choice="rest" 또는 "reward" 필수 |
 | play_card | battle의 player_action에서 card=손패 인스턴스 ID, target=슬롯 ID 또는 self/all |
+| hand_refresh | battle의 player_action에서 battle.handRefreshUsed=false일 때 전투당 한 번. 추가 필드 없음 |
 | end_turn | 같은 행동 단계, 추가 필드 없음 |
+| reward_reroll | reward에서 rewardRerollUsed=false이고 기존 후보 제외 후 rewardCount개 이상일 때만. 추가 필드 없음 |
 | reward_pick / reward_skip | 일반 승리 후 reward. pick에만 card=후보 정의 ID |
 | relic_pick / relic_skip | 분기 reward 선택 후 relic. pick에만 relic=후보 정의 ID |
 | rest_choose | rest에서 action="heal" 또는 action="upgrade"와 card=미강화 인스턴스 ID |
@@ -149,12 +162,21 @@ game.dispatch({ type: "map_select", id: "go", node: "N1" })
 game.dispatch({ type: "end_turn", id: "end1" })
 ```
 
-- Snapshot은 screen(map/battle/reward/relic/rest/victory/defeat), index(0 기반 현재 또는 진입할 슬롯), hp, deck, relics, options(후보 ID 배열), streams, battle(null 또는 BattleState)을 준다. 최대 HP와 분기 표시는 선언의 maxHp, map[index]에서 읽는다. 승패 화면은 입력이 닫힌다.
-- BattleState는 turn(1부터), phase, result(continue/victory/defeat), hp, energy, barrier, statuses(양수만 있는 상태 사전), deck, relics, streams, zones(draw/hand/discard/resolving/exhaust별 인스턴스 ID 배열), enemies를 준다. 각 적은 id, enemy(정의 ID), hp, barrier, statuses, intent(선택한 선언), cursor, second를 가진다. 전투 중 입력 가능한 안정 단계는 player_action뿐이다.
+### 새로고침과 기록
+
+- hand_refresh는 combat_start에서만 false로 초기화하는 handRefreshUsed를 쓴다. 현재 턴 command:accepted 한 행 뒤 손패 순서로 전부 discard 뒤에 붙이고 같은 장수를 뽑는다. draw가 부족하면 남은 draw 소진 직후 방금 버린 카드까지 포함해 discard 전체를 shuffle stream으로 한 번 섞는다. 같은 카드가 돌아올 수 있다. zone:move와 필요한 zone:shuffle 뒤 사용 표시를 true로 바꾸고 hand:refresh에 discarded, drawn, shuffled(섞음 1, 그 외 0)를 남긴다. 한 장도 섞으면 1이다. 빈 손패도 0장 교환으로 사용한다. 전력·턴·phase·intent는 유지한다.
+- reward_reroll은 run_start에서만 false로 초기화하는 rewardRerollUsed를 쓴다. rewardPool 선언순에서 options를 제외한다. 부족하면 소비 없이 거절한다. 최초 추첨과 같이 매번 floor(next(reward) × 남은 수) 위치를 꺼내고 정확히 rewardCount회 추출한 순서로 options를 교체한다. 사용 표시를 true로 바꾸고 화면은 유지한다. 턴 0 command:accepted 뒤 reward:reroll에 options(JSON 배열 문자열), draws(reward 누적 소비량)를 남긴다. screen 행은 없다.
+- 두 사용 표시는 각각 전투·런 해시에 포함된다. 보상은 현재 확정 런 로그당 한 번이며 다음 보상에서도 유지된다. D-10 구역 안에서 명령을 제거하고 로그를 재생하면 사용권과 RNG가 함께 복원된다. 재실행 결과도 같다. 맵에서 선택한 길은 되돌리지 않는다. 별도 차감이나 저장 필드 없이 commands로 복원한다.
+
+### 상태와 저장
+
+- Snapshot은 screen(map/battle/reward/relic/rest/victory/defeat), index(0 기반 현재 또는 진입할 슬롯), hp, deck, relics, rewardRerollUsed, options(후보 ID 배열), streams, battle(null 또는 BattleState)을 준다. 최대 HP와 분기 표시는 선언의 maxHp, map[index]에서 읽는다. 승패 화면은 입력이 닫힌다.
+- BattleState는 turn(1부터), phase, result(continue/victory/defeat), handRefreshUsed, hp, energy, barrier, statuses(양수만 있는 상태 사전), deck, relics, streams, zones(draw/hand/discard/resolving/exhaust별 인스턴스 ID 배열), enemies를 준다. 각 적은 id, enemy(정의 ID), hp, barrier, statuses, intent(선택한 선언), cursor, second를 가진다. 전투 중 입력 가능한 안정 단계는 player_action뿐이다.
 - N1·N2·N4 승리 시 rewardPool에서 rewardCount개를 reward stream으로 순차 비복원 추출한다. 선택하면 다음 c번호로 미강화 카드 한 장을 추가한다. N6 승리는 즉시 런 승리다. N3·N5는 각각 독립 선택이다. 유물 후보는 relicPool 순서에서 보유분을 제외하고 난수를 쓰지 않는다. 휴식은 최대 HP × healPercent / 100 올림만큼 최대치까지 회복하거나 한 장을 1회 강화한다. HP·덱과 강화·유물 순서·stream은 유지하고 전투 상태는 매번 새로 만든다. 소모 카드도 돌아온다.
 - save.ts의 save(campaign, storage, game, savedAt)와 load(campaign, storage)는 map, battle(player_action), reward, relic, rest에서 마지막으로 확정된 명령까지 저장·복원한다. 시작 전과 victory·defeat는 이어서 입력할 수 없어 save가 저장소 접근 전에 Error("Run is not resumable")를 던진다. 같은 지점으로 끝나는 로그는 load가 damaged로 거부한다.
 - dispatch는 동기적으로 효과를 모두 해결한 뒤 상태를 확정한다. 처리 중 재진입한 save는 직전 확정 상태를 본다. 새 수를 포함하려면 dispatch가 true를 반환한 뒤 저장한다. UI의 대상 지정 대기 등 명령 전 선택은 기록되지 않는다. 짧은 로그로 되돌린 런도 저장할 수 있으며, 다시 저장하기 전까지 저장소에는 이전 로그가 남는다.
-- 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다. 저장 가능 화면 확장 전의 동일 버전 맵 저장본도 그대로 읽는다.
+- 저장 키는 pyero:save:v1, 백업은 뒤에 :backup을 붙인다. gameId=pyero, schemaVersion=1, engineVersion, savedAt(외부 문자열), payload(contentVersion, rngVersion, commands, deck, finalHash), checksum(나머지 필드의 canonical 지문)이다. 로그 재실행으로 전체 상태를 복원하고 덱과 해시를 대조한다. engineVersion=m0-2b-v3에서 두 효과와 두 명령을 도입했다. rngVersion은 mulberry32-fnv32-v2로 유지한다. 이전 엔진 v1·v2의 동결 저장본은 version_mismatch로 거부한다.
+- engineVersion이 달라지면 이전 엔진으로 저장한 판은 이어할 수 없다. 불러오기는 version_mismatch로 거부하며 원본과 백업은 그대로 둔다.
 - load는 저장 키가 없으면 undefined를 반환한다. 읽기는 기본 키와 백업을 변경하지 않는다. save.ts에서 내보내는 SaveError의 code로 원인을 구분한다. 미지원 스키마는 본문 해석 전에 version_mismatch로 거부한다. 스키마 1에서는 봉투와 checksum을 확인한 뒤 engineVersion, contentVersion, rngVersion 불일치를 version_mismatch로 보고한다. JSON·형식·checksum·로그 재실행·체크포인트 오류는 damaged다. 저장소 접근 예외는 그대로 전달한다.
 - save는 새 봉투를 복원 검증한 뒤 기본 키가 있으면 읽을 수 없는 값까지 원문 그대로 pyero:save:v1:backup에 복사하고 기본 키를 쓴다. 백업 쓰기가 실패하면 기본 키는 유지된다. 백업은 한 세대만 유지하므로 다음 저장 때 교체된다.
 - tests/_fixtures/save-v1.json은 영구 동결한다. 스키마 전환 시 구버전 로더와 변환 검증이 필요하다. 방벽 유지 규칙은 engineVersion=m0-2b-v2부터 적용한다. 스키마는 그대로이며 m0-2b-v1 로그는 새 규칙으로 재해석하지 않는다.

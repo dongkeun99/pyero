@@ -28,7 +28,7 @@ test("BattleState keys must match the stateHash projection in hash.ts", () => {
   const engine = createEngine(battle);
   assert.ok(engine.dispatch(start));
   assert.deepEqual(Object.keys(engine.snapshot()!).sort(), [
-    "barrier", "deck", "enemies", "energy", "hp", "phase", "relics", "result", "statuses", "streams", "turn", "zones",
+    "barrier", "deck", "enemies", "energy", "handRefreshUsed", "hp", "phase", "relics", "result", "statuses", "streams", "turn", "zones",
   ]);
 });
 
