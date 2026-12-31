@@ -1,10 +1,10 @@
 {
     "actor":  "codex",
-    "taskId":  "midgame-pressure-review",
+    "taskId":  "feedback8-review",
     "paths":  [
                   "locks/codex.lock.json",
-                  "reviews/0067-midgame-pressure-codex.md"
+                  "reviews/0070-feedback8-codex.md"
               ],
-    "createdAt":  "2026-12-31T08:55:43.6708786Z",
-    "expiresAt":  "2026-12-31T10:55:43.6708786Z"
+    "createdAt":  "2026-12-31T10:51:05.6794753Z",
+    "expiresAt":  "2026-12-31T12:51:05.6794753Z"
 }
