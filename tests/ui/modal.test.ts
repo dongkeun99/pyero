@@ -44,7 +44,7 @@ async function openModal(onCancel: () => void, onConfirm: () => void) {
   host.append(behind);
   const close = askModal(host as never, {
     title: "턴 종료 하시겠습니까?",
-    body: "아직 사용할 수 있는 전력이 1 남아 있습니다.",
+    body: ["아직 사용할 수 있는 전력이 1 남아 있습니다."],
     cancel: "취소",
     confirm: "턴 종료",
   }, onCancel, onConfirm);

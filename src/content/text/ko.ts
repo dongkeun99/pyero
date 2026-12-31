@@ -29,6 +29,9 @@ export const cardText: Record<string, CardEntry> = {
   inspect: { name: "점검", text: "새로운 카드 두장을 얻는다.", flavor: "" },
   calibrate: { name: "교정", text: "계기를 맞춰 나에게 출력 2를 부여한다.", flavor: "이번 전투가 끝날 때까지 모든 공격이 세진다." },
   overdrive: { name: "가동 한계", text: "한계까지 밀어붙여 나에게 출력 3을 부여하고 과열 2를 누적한다.", flavor: "한 번 쓰면 이번 전투에서는 다시 뽑을 수 없고, 다음 전투에는 돌아온다." },
+  patch: { name: "응급 처치", text: "터진 곳을 틀어막아 나에게 체력 3을 회복한다.", flavor: "휴식까지 못 버틸 때 한 숨 돌린다." },
+  weld: { name: "용접", text: "갈라진 틈을 때워 나에게 체력 6을 회복한다.", flavor: "전력 2를 들일 만큼 깎였을 때 쓴다." },
+  rinse: { name: "세척", text: "들러붙은 것을 씻어 내 누출·과열·약화·취약을 모두 해제한다.", flavor: "쌓이고 난 뒤에야 값이 나온다." },
 };
 
 export const enemyText: Record<string, Entry> = {

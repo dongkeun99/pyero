@@ -1,22 +1,27 @@
 {
   "actor": "claude",
-  "taskId": "m0-feedback8-ui",
+  "taskId": "m0-feedback9-ui",
   "paths": [
     "src/ui/dom.ts",
     "src/ui/model.ts",
     "src/ui/main.ts",
-    "src/content/text/ko.ts",
+    "src/content/cards/index.ts",
     "src/content/campaign.ts",
+    "src/content/text/ko.ts",
     "styles/base.css",
     "tests/ui/paint.test.ts",
     "tests/ui/view.test.ts",
     "tests/ui/modal.test.ts",
+    "tests/ui/dom-stub.ts",
     "tests/content/catalog.test.ts",
+    "tests/content/run.test.ts",
     "locks/claude.lock.json",
-    "reviews/0069-feedback8-claude.md",
-    "reviews/0071-feedback8-claude.md",
-    "docs/worklog.md"
+    "docs/worklog.md",
+    "CLAUDE.md",
+    "reviews/0073-engine-primitives-claude.md",
+    "reviews/0074-feedback9-claude.md",
+    "reviews/0076-feedback9-claude.md"
   ],
-  "createdAt": "2026-12-31T10:00:00Z",
-  "expiresAt": "2027-01-01T10:00:00Z"
+  "createdAt": "2026-12-31T12:00:00Z",
+  "expiresAt": "2027-01-01T12:00:00Z"
 }

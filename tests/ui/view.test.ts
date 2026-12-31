@@ -5,7 +5,7 @@ import { campaign } from "../../src/content/campaign.ts";
 import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
 import { load, save } from "../../src/core/save.ts";
-import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, listedActions, nextCommandId, relicLine, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
+import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, INLINE_KEYS, listedActions, nextCommandId, relicLine, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -110,7 +110,7 @@ test("대상 지정은 2단계이고 고른 카드만 적용된다", () => {
   const aiming = view(game, { picked });
   assert.deepEqual(aiming.actions.map(a => a.key), alive.map(e => "hit:" + e.id));
   assert.equal(aiming.foes.filter(f => f.selectable).length, alive.length);
-  assert.equal(aiming.note, "대상을 고른다.");
+  assert.equal(aiming.note, "고른 카드: 배기 — 적용할 대상을 고른다.");
   for (const action of aiming.actions) {
     assert.equal((action.move as { card: string }).card, picked, "고르지 않은 카드가 적용된다");
   }
@@ -633,7 +633,8 @@ test("보상 후보는 고르기 전에 설명 패널에서 읽을 수 있다", 
         const cards = current.guides.find(g => g.key === "cards");
         assert.ok(cards !== undefined, "보상 화면에 카드 설명이 없다");
         for (const action of current.actions) {
-          if (action.key === "skip") continue;
+          // 카드가 아닌 인라인 행동(건너뛰기·새로고침)은 카드 설명 대조 대상이 아니다.
+          if (INLINE_KEYS.includes(action.key)) continue;
           checked++;
           const item: Guide["items"][number] | undefined = cards.items.find(i => i.key === action.key);
           assert.ok(item !== undefined,
@@ -671,11 +672,13 @@ test("설명 패널은 언제나 용어 전부를 들고 있다", () => {
       assert.ok(terms.items.some(i => i.name === entry.name),
         current.screen + ": 용어 설명에 " + key + " 가 없다");
     }
-    for (const key of ["barrier", "energy", "intent", "burst"]) {
+    // 예고는 뺐다 — 적 카드에 "다음 동작:" 으로 늘 붙어 있다 (오너 9차 판정).
+    for (const key of ["barrier", "energy", "burst"]) {
       assert.ok(terms.items.some(i => i.name === termText[key]!.name),
         current.screen + ": 용어 설명에 " + key + " 가 없다");
     }
     for (const item of terms.items) assert.ok(item.text.length > 10, item.name + ": 설명이 비었다");
+    assert.ok(!terms.items.some(i => i.key === "intent"), current.screen + ": 예고가 아직 용어 설명에 있다");
     const action = current.actions[0];
     if (action === undefined) break;
     if (!game.dispatch({ ...action.move, id: id() } as RunCommand)) break;
@@ -746,6 +749,33 @@ test("손상된 저장본은 읽기가 거부된다 — 키 존재는 재개를 
  * 같은 선택자가 여러 번 나오는 스타일시트라 첫 블록만 보면 뒤 선언을 놓친다.
  */
 const NEWLINE = String.fromCharCode(10);
+
+/**
+ * 함수 본문만 자른다. **줄끝을 가린다.**
+ *
+ * 소스가 CRLF 라 `indexOf("\n}\n")` 는 **절대 맞지 않고** -1 을 돌려준다.
+ * 그걸 그대로 slice 에 넣으면 `slice(at, -1)` 이 되어 **파일 끝까지** 잘려 나왔고,
+ * 함수 하나만 본다고 믿은 단언들이 실제로는 파일 전체를 뒤졌다
+ * (reviews/0075 F-2 를 고치다 발견 — 12곳이 모두 그랬다).
+ */
+function bodyOf(source: string, marker: string): string {
+  const at = source.indexOf(marker);
+  assert.ok(at >= 0, marker + " 를 찾지 못했다");
+  return bodyFrom(source, at);
+}
+
+/** `at` 부터 시작하는 블록의 본문. 열 0 의 닫는 괄호까지다. */
+function bodyFrom(source: string, at: number): string {
+  const rest = source.slice(at);
+  // 줄끝이 CRLF 라 정규식 대신 **줄 단위**로 열 0 의 닫는 괄호를 찾는다.
+  const lines = rest.split(NEWLINE);
+  let used = 0;
+  for (let i = 1; i < lines.length; i++) {
+    used += lines[i - 1]!.length + 1;
+    if (lines[i]!.replace(String.fromCharCode(13), "") === "}") return rest.slice(0, used);
+  }
+  assert.fail("블록의 끝을 찾지 못했다");
+}
 
 function cssBlocks(css: string, selector: string): string {
   const out: string[] = [];
@@ -928,7 +958,8 @@ test("숫자 뒤 조사가 끝자리에 맞는다", () => {
   // 선언된 모든 효과에서 숫자 바로 뒤가 올바른 조사여야 한다.
   for (const card of campaign.cards) {
     for (const effect of [...card.effects, ...card.upgraded]) {
-      if (effect.kind === "draw") continue;
+      // 해제는 수량이 없어 조사를 붙일 자리도 없다.
+      if (effect.kind === "draw" || effect.kind === "cleanse") continue;
       const line = describe(effect);
       const want = expected[effect.amount % 10];
       assert.ok(want === undefined || line.includes(effect.amount + want),
@@ -1080,23 +1111,30 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
 
   const at80 = css.indexOf("@media (min-width: 80rem)");
   assert.ok(at80 >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
-  const wide = css.slice(at80, css.indexOf(NEWLINE + "}" + NEWLINE, at80));
+  const wide = bodyFrom(css, at80);
   const breakpoint = 80 * REM;
 
   const cut = (text: string, selector: string) =>
     text.slice(text.indexOf(selector), text.indexOf("}", text.indexOf(selector)));
-  const guides = cut(wide, ".layout > .guides");
+  const layout = cut(wide, "  .layout {");
   const bar = cut(wide, ".screen > .topbar");
-  assert.ok(guides.includes("position: absolute"), "설명이 여백으로 나가지 않는다");
+  // **이제 grid 다** (reviews/0075 F-1). absolute 는 둘 다 열면 꼬리말과 겹쳤다.
+  assert.ok(layout.includes("display: grid"), "설명이 흐름 밖(absolute)으로 돌아갔다");
   assert.ok(bar.includes("position: absolute"), "조작이 여백으로 나가지 않는다");
 
-  const panel = remPx(guides.slice(guides.indexOf("width:")), "설명 width");
+  // 열 정의에서 둘째 열 폭과 열 간격을 꺼낸다.
+  const colsAt = layout.indexOf("grid-template-columns:");
+  assert.ok(colsAt >= 0, "열 정의를 찾지 못했다");
+  const cols = layout.slice(colsAt, layout.indexOf(";", colsAt));
+  assert.ok(cols.includes("100%"), "첫 열이 무대 폭을 그대로 쓰지 않는다 — 본문이 좁아진다");
+  const panel = remPx(cols.slice(cols.indexOf("100%")), "설명 열 폭");
+  const gapAt = layout.indexOf("column-gap:");
+  assert.ok(gapAt >= 0, "열 간격을 찾지 못했다");
+  const gap = remPx(layout.slice(gapAt), "열 간격");
   const barWidth = remPx(bar.slice(bar.indexOf("width:")), "조작 width");
-  const gapAt = guides.indexOf("calc(100% + ");
-  assert.ok(gapAt >= 0, "설명 간격을 찾지 못했다");
-  const gap = remPx(guides.slice(gapAt), "설명 간격");
 
-  // 세로 스크롤바를 넉넉히 빼고도 들어가야 한다.
+  // 세로 스크롤바를 넉넉히 빼고도 들어가야 한다. 기하는 absolute 때와 같다 —
+  // 무대 왼쪽 끝 + 무대 폭(=stageHalf*2) + 간격 + 설명 폭 ≤ 화면 폭.
   const usable = breakpoint - 17;
   const rightEdge = usable / 2 + stageHalf + gap + panel;
   const leftEdge = usable / 2 - stageHalf - gap - barWidth;
@@ -1104,84 +1142,57 @@ test("여백 배치가 화면 안에 들어가는 폭에서만 켜진다", () =>
     "전환점에서 설명이 화면을 넘는다: 끝 " + rightEdge + " > 폭 " + usable);
   assert.ok(leftEdge >= 0, "전환점에서 조작이 화면을 넘는다: 시작 " + leftEdge);
 
-  // 펼침이 페이지를 늘리지 않도록 **묶음마다** 높이가 묶여 있어야 한다.
-  // 바깥 한 칸에 둘을 넣으면 용어 설명을 내리다 카드 설명이 따라 나온다 (오너 5차 판정).
+  // 묶음마다 자기 안에서만 스크롤한다 (오너 5·6차 판정). 바깥 한 칸에 둘을 넣지 않는다.
   const body = cssBlocks(css, ".guide-body");
   assert.ok(body.includes("max-height"), "묶음 높이가 묶이지 않았다");
   assert.ok(body.includes("overflow-y: auto"), "묶음 안에서 스크롤되지 않는다");
-  assert.ok(guides.includes("max-height: 100%"), "여백 배치에서 꼬리말 선을 넘을 수 있다");
+  const guides = cut(wide, ".layout > .guides");
+  assert.ok(!guides.includes("position: absolute"), "설명이 다시 흐름 밖으로 나갔다");
+  // 흐름에 있으므로 행 높이에 참여해야 한다 — 그래야 꼬리말이 밀린다.
+  assert.ok(layout.includes("align-items: start"), "열이 위를 기준으로 서지 않는다");
 
   // 중간 폭에서 본문 옆에 서면 본문이 좁아진다. 기본은 세로 쌓기다.
   assert.ok(cssBlocks(css, ".layout").includes("display: block"), "기본 배치가 세로 쌓기가 아니다");
 });
 
-test("설명 본문 상한은 가장 짧은 무대에 맞춰 묶여 있다", () => {
-  // 자체발견 S-1. 상한을 `min(28vh, 12rem)` 으로 두면 **경로 화면에서 넘친다.**
-  // 1536x695 에서 경로 화면의 무대는 369px 인데 본문 둘이 384px 를 먹어
-  // 설명 내용이 꼬리말 선(638)을 114px 넘어갔다. 무대 높이는 내용이 정하므로
-  // 뷰포트가 커져도 그대로인데 `vh` 는 같이 커진다 — 그래서 `rem` 으로 묶어야 한다.
-  // 8.5rem(136px) 에서 둘 다 펼친 내용 바닥이 608 로 선 안에 들어오는 것을 실측했다.
-  // 이 값을 키우면 그 실측이 무효가 되므로 여기서 막는다.
+test("설명 본문 상한이 뷰포트에서 유도된다", () => {
+  // **상한은 rem 상수가 아니라 뷰포트에서 유도한 calc 다.**
+  // `min(28vh, 8.5rem)` 은 695px 높이에서만 맞았고 600px 에서는 꼬리말 선을 65px 넘었다.
+  // 실측 두 점(600→꼬리말선 542.7 / 695→637.9)에서 기울기가 1.00 이므로
+  // 꼬리말선 ≈ 100vh − 57px, 무대 상단 236 과 머리글 둘+간격 100 을 빼면
+  // **본문 총량 ≈ 100vh − 393px (= 25.6rem)** 이다.
+  //
+  // 이제 패널이 grid 흐름에 있어 꼬리말을 침범할 수 없으므로(reviews/0075 F-1) 상한의
+  // 목적은 겹침 방지가 아니라 **한 상자가 화면을 독차지하지 않게** 하는 것이다.
+  // 그래도 유도식은 그대로 쓴다 — 화면보다 큰 상자는 여전히 쓸모가 없다.
+  //
+  // **빼는 양이 rem 이어야 한다.** px 로 빼면 루트 글꼴이 커졌을 때 고정비만 따라 커지고
+  // 빼는 양은 그대로여서 상한이 과대평가된다 (reviews/0070 F-6 실측: 여유 −114.7px).
   const css = readFileSync("styles/base.css", "utf8");
   const REM = 16;
-  const DIGITS = "0123456789.";
-  const remPx = (text: string, label: string): number => {
-    const at = text.indexOf("rem");
-    assert.ok(at > 0, label + " 에서 rem 값을 찾지 못했다");
-    let i = at - 1;
-    while (i >= 0 && DIGITS.includes(text.charAt(i))) i--;
-    const raw = text.slice(i + 1, at);
-    assert.ok(raw.length > 0, label + " 의 rem 앞에 숫자가 없다");
-    return Number(raw) * REM;
-  };
-
   const at80 = css.indexOf("@media (min-width: 80rem)");
   assert.ok(at80 >= 0, "여백 배치 전환점(80rem)을 찾지 못했다");
-  const wide = css.slice(at80, css.indexOf(NEWLINE + "}" + NEWLINE, at80));
-
-  // **상한은 이제 rem 상수가 아니라 뷰포트에서 유도한 calc 다** (오너 8차 판정에서 넓히며 개정).
-  // `min(28vh, 8.5rem)` 은 695px 높이에서만 맞았고 600px 에서는 둘 다 열었을 때
-  // 꼬리말 선을 65px 넘겼다 — 28vh 항은 뷰포트가 486px 아래여야 비로소 묶이기 때문이다.
-  //
-  // 실측 두 점(600→꼬리말선 542.7 / 695→637.9)에서 기울기 1.00 이므로
-  // 꼬리말선 ≈ 100vh − 57px 이고, 무대 상단 236 과 머리글 둘+간격 100 을 빼면
-  // **본문 총량 ≈ 100vh − 393px** 이다. 그래서 상한은 `A·vh − B` 꼴이어야 하고,
-  // 둘 다 열렸을 때는 총량의 절반(50vh − 196.5 이하), 하나만 열렸을 때는
-  // 총량 전부(100vh − 393 이하)를 넘지 않아야 한다.
-  //
-  // 여기서 **계수와 상수를 직접 꺼내 부등식으로 검사한다.** 첫 rem 만 읽으면
-  // `max(4rem, calc(...))` 의 **바닥**을 상한으로 착각해 거짓 통과한다 (실제로 한 번 그랬다).
-  const calcCap = (rule: string, label: string): { coeff: number; offset: number } => {
-    const at = rule.indexOf("calc(");
-    assert.ok(at >= 0, label + " 가 calc 로 유도되지 않았다 — 짧은 뷰포트를 지키지 못한다");
-    const body = rule.slice(at + 5, rule.indexOf(")", at));
-    // **빼는 양은 rem 이어야 한다.** px 로 빼면 루트 글꼴이 커졌을 때 고정비만 따라 커지고
-    // 빼는 양은 그대로여서 상한이 과대평가된다 (reviews/0070 F-6 실측: 여유 −114.7px).
-    const m = /^\s*([\d.]+)vh\s*-\s*([\d.]+)rem\s*$/.exec(body);
-    assert.ok(m !== null,
-      label + " 의 calc 가 `<수>vh - <수>rem` 꼴이 아니다 (px 로 빼면 글꼴 확대에서 넘친다): " + body);
-    return { coeff: Number(m[1]), offset: Number(m[2]) * REM };
-  };
+  const wide = css.slice(at80, bodyFrom(css, at80).length + at80);
 
   const at = wide.indexOf(".layout > .guides .guide-body");
   assert.ok(at >= 0, "여백 배치에 본문 상한 규칙이 없다 — 상한이 뷰포트 기준으로 돌아갔다");
   const rule = wide.slice(at, wide.indexOf("}", at));
-  assert.ok(rule.includes("max-height:"), "본문 상한에 max-height 가 없다");
-  const both = calcCap(rule, "둘 다 열렸을 때 상한");
-  assert.equal(both.coeff, 50, "둘 다 열리면 총량의 절반이어야 한다");
-  assert.ok(both.offset >= 196.5,
-    `둘 다 열렸을 때 상한이 총량의 절반을 넘는다: 50vh − ${both.offset}px (196.5 이상이어야 한다)`);
+  const calcAt = rule.indexOf("calc(");
+  assert.ok(calcAt >= 0, "상한이 calc 로 유도되지 않았다 — 짧은 뷰포트를 지키지 못한다");
+  const inner = rule.slice(calcAt + 5, rule.indexOf(")", calcAt));
+  const m = /^\s*([0-9.]+)vh\s*-\s*([0-9.]+)rem\s*$/.exec(inner);
+  assert.ok(m !== null,
+    "calc 가 `<수>vh - <수>rem` 꼴이 아니다 (px 로 빼면 글꼴 확대에서 넘친다): " + inner);
+  assert.equal(Number(m[1]), 100, "상한이 총량 전부를 기준으로 하지 않는다");
+  assert.ok(Number(m[2]) * REM >= 393,
+    `상한이 총량을 넘는다: 100vh − ${Number(m[2]) * REM}px (393 이상이어야 한다)`);
 
-  // 하나만 열렸을 때는 남은 몫까지 쓴다. 그래도 총량은 넘지 못한다.
-  const soloAt = wide.indexOf(".guide[open] ~ .guide[open]");
-  assert.ok(soloAt >= 0, "하나만 열렸을 때를 가려내는 규칙이 없다 — 절반을 버린다");
-  const solo = calcCap(wide.slice(soloAt, wide.indexOf("}", soloAt)), "하나만 열렸을 때 상한");
-  assert.equal(solo.coeff, 100, "하나만 열리면 총량 전부를 쓴다");
-  assert.ok(solo.offset >= 393,
-    `하나만 열렸을 때 상한이 총량을 넘는다: 100vh − ${solo.offset}px (393 이상이어야 한다)`);
-  void remPx;
+  // **개수 분기가 남아 있으면 안 된다** — grid 로 바꾼 뒤에는 필요 없고,
+  // `:has(.guide[open] ~ .guide[open])` 은 상자가 셋 이상이면 틀린다 (reviews/0075 F-1).
+  assert.ok(!wide.includes(":has(.guide[open] ~ .guide[open])"),
+    "열린 개수로 분기하는 규칙이 남아 있다 — 상자가 셋이 되면 틀린다");
 
-  // 각자 자기 안에서만 스크롤한다 (오너 6차 판정). 바깥 한 칸에 둘을 넣으면 안 된다.
+  // 각자 자기 안에서만 스크롤한다 (오너 6차 판정).
   const base = css.slice(css.indexOf(".guide-body {"));
   assert.ok(base.slice(0, base.indexOf("}")).includes("overflow-y: auto"),
     "본문이 자기 스크롤을 잃었다");
@@ -1200,28 +1211,43 @@ test("두 분기의 선택지 순서가 같다", () => {
 
 test("휴식에서 같은 카드는 한 줄만 나온다", () => {
   // 시작 덱에 배기 4장·차폐 4장이 있어 전에는 "배기 강화"가 네 번 나왔다 (오너 8차 판정).
-  // 시드 12 는 **순진한 정책**(받아들여지는 첫 수)으로도 휴식까지 살아남는다.
-  // 전투 정책을 여기 복제하지 않으려고 고른 값이다 — 이 시험이 보려는 것은 전투가 아니다.
-  const { game, id } = fresh(12);
-  let guard = 0;
-  while (guard++ < 5000 && game.snapshot()!.screen !== "rest") {
-    const s = game.snapshot()!;
-    if (s.screen === "victory" || s.screen === "defeat") break;
-    if (s.screen === "map") {
-      const node = campaign.map[s.index]!;
-      const move = "choices" in node
-        ? { type: "map_select" as const, node: node.node, choice: "rest" as const }
-        : { type: "map_select" as const, node: node.node };
-      assert.ok(game.dispatch({ ...move, id: id() }));
-      continue;
+  // **시드를 하나로 박지 않는다** (reviews/0070 F-7 이 예고했고 실제로 그렇게 깨졌다).
+  // 순진한 정책(받아들여지는 첫 수)은 전투에서 자주 지므로, 밸런스나 카드 풀이 바뀌면
+  // 박아 둔 시드가 휴식에 못 닿아 **거짓 실패**한다 — 시드 12 가 카드 3장 추가로 그랬다.
+  // 그래서 휴식에 닿는 시드를 **찾는다.** 이 시험이 보려는 것은 전투가 아니라 휴식 목록이다.
+  const reach = (): { game: Game; id: () => string } | undefined => {
+    for (let seed = 1; seed <= 60; seed++) {
+      const run = fresh(seed);
+      let guard = 0;
+      while (guard++ < 5000 && run.game.snapshot()!.screen !== "rest") {
+        const s = run.game.snapshot()!;
+        if (s.screen === "victory" || s.screen === "defeat") break;
+        if (s.screen === "map") {
+          const node = campaign.map[s.index]!;
+          const move = "choices" in node
+            ? { type: "map_select" as const, node: node.node, choice: "rest" as const }
+            : { type: "map_select" as const, node: node.node };
+          if (!run.game.dispatch({ ...move, id: run.id() })) break;
+          continue;
+        }
+        // 대상 지정이 필요한 카드는 그대로 넣으면 거부된다. **받아들여지는 첫 수**를 찾는다.
+        let moved = false;
+        for (const candidate of view(run.game).actions) {
+          if (run.game.dispatch({ ...candidate.move, id: run.id() } as RunCommand)) { moved = true; break; }
+        }
+        if (!moved) break;
+      }
+      // 사본이 여럿 남아 있어야 중복 제거를 볼 수 있다.
+      const s = run.game.snapshot()!;
+      if (s.screen !== "rest") continue;
+      const kinds = [...new Set(s.deck.filter(d => !d.upgraded).map(d => d.card))];
+      if (kinds.some(c => s.deck.filter(d => d.card === c && !d.upgraded).length > 1)) return run;
     }
-    // 대상 지정이 필요한 카드는 그대로 넣으면 거부된다. **받아들여지는 첫 수**를 찾는다.
-    let moved = false;
-    for (const candidate of view(game).actions) {
-      if (game.dispatch({ ...candidate.move, id: id() } as RunCommand)) { moved = true; break; }
-    }
-    if (!moved) break;
-  }
+    return undefined;
+  };
+  const found = reach();
+  assert.ok(found !== undefined, "60시드 안에서 사본이 남은 휴식 화면에 닿지 못했다");
+  const { game } = found;
   const snapshot = game.snapshot()!;
   assert.equal(snapshot.screen, "rest", "휴식 화면에 닿지 못했다");
   const upgrades = view(game).actions.filter(a => a.move.type === "rest_choose" && a.move.action === "upgrade");
@@ -1244,7 +1270,10 @@ test("휴식에서 같은 카드는 한 줄만 나온다", () => {
   const many = [...kinds].filter(c => snapshot.deck.filter(d => d.card === c && !d.upgraded).length > 1);
   if (many.length > 0) {
     const row = upgrades.find(a => cardOfAction(a) === many[0])!;
-    assert.match(row.detail, /\d+장 중 1장/, "사본 수를 알려 주지 않는다: " + row.detail);
+    // 수만 적으면 "4장 중 1장"이 무슨 뜻인지 모른다는 오너 질문이 있었다 (9차 판정).
+    // **무엇이 1장인지**까지 말해야 한다.
+    assert.match(row.detail, /덱에 \d+장 있고 그중 1장만 강화된다/,
+      "사본 수와 그 뜻을 알려 주지 않는다: " + row.detail);
   }
   // **어느 사본을 고르는지도 못박는다.** 아무 사본이나 고르면 결과는 같지만,
   // 덱 순서상 첫 미강화 사본으로 고정해야 리플레이가 같은 인스턴스를 강화한다 (reviews/0070 F-7).

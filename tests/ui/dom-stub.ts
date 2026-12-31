@@ -19,7 +19,11 @@ export type StubNode = {
   disabled: boolean;
   open: boolean;
   readonly dataset: Record<string, string>;
-  readonly style: Record<string, string>;
+  /**
+   * `style` 대역. 값 대입과 `setProperty` 둘 다 받는다 —
+   * `paint` 가 손패 열 수를 `--cards` 사용자 속성으로 넘긴다 (오너 9차 판정).
+   */
+  readonly style: Record<string, string> & { setProperty(name: string, value: string): void };
   readonly attrs: Record<string, string>;
   readonly children: StubNode[];
   readonly listeners: Record<string, (() => void)[]>;
@@ -56,11 +60,19 @@ function walk(node: StubNode, out: StubNode[]): void {
 /** paint 가 `instanceof HTMLElement` 로 거르므로 대역도 생성자를 가져야 한다. */
 export class StubElement {}
 
+/** 값 대입과 `setProperty` 를 함께 받는 style 대역. */
+function makeStyle(): StubNode["style"] {
+  const bag: Record<string, string> = {};
+  return Object.assign(bag, {
+    setProperty(name: string, value: string) { bag[name] = value; },
+  });
+}
+
 export function makeNode(tag: string): StubNode {
   const node: StubNode = Object.assign(new StubElement(), {
     tag, className: "", textContent: "", id: "", type: "", tabIndex: 0,
     disabled: false, open: false, inert: false, isConnected: true, parent: undefined,
-    dataset: {}, style: {}, attrs: {}, children: [], listeners: {},
+    dataset: {}, style: makeStyle(), attrs: {}, children: [], listeners: {},
     childElementCount: 0,
     append(...nodes: StubNode[]) {
       for (const child of nodes) { child.parent = node; node.children.push(child); }

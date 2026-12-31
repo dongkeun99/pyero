@@ -13,8 +13,9 @@ function allEffects(list: readonly Effect[]): readonly Effect[] {
   return list;
 }
 
-test("M0 수량: 카드 18 · 적 4 · 유물 3 · 시작 덱 10", () => {
-  assert.equal(cards.length, 18, "CLAUDE.md §7의 고유 카드 수");
+test("M0 수량: 카드 21 · 적 4 · 유물 3 · 시작 덱 10", () => {
+  // 오너 승인으로 18 → 21 (회복 2종 + 정화 1종). CLAUDE.md §7 과 함께 갱신했다.
+  assert.equal(cards.length, 21, "CLAUDE.md §7의 고유 카드 수");
   assert.equal(enemies.length, 4, "일반 3 + 보스 1");
   assert.equal(relics.length, 3, "시작 1 + 획득 후보 2");
   assert.equal(startingDeck.length, 10);
@@ -40,6 +41,9 @@ test("풀과 시작 선언이 전부 실재하는 정의를 가리킨다", () =>
 test("선언 수치는 안전 정수이고 음수가 없다", () => {
   const check = (effects: readonly Effect[], where: string) => {
     for (const e of effects) {
+      // **해제는 수량이 없는 효과다** (docs/contracts.md, reviews/0072).
+      // 수량 검사에서만 빼고 그 밖의 검사는 그대로 받는다.
+      if (e.kind === "cleanse") continue;
       assert.ok(Number.isSafeInteger(e.amount), where + " 비정수");
       assert.ok(e.amount >= 0, where + " 음수");
     }
@@ -209,7 +213,7 @@ test("카드 설명이 효과를 하나도 빠뜨리지 않는다", () => {
   const KO: Record<number, string[]> = {
     1: ["한"], 2: ["두"], 3: ["세"], 4: ["네"], 5: ["다섯"],
   };
-  const KIND: Record<string, string> = { attack: "피해", barrier: "방벽", draw: "카드" };
+  const KIND: Record<string, string> = { attack: "피해", barrier: "방벽", draw: "카드", heal: "회복", cleanse: "해제" };
   const STATUS: Record<string, string> = {
     leak: "누출", overheat: "과열", power: "출력", weak: "약화", vulnerable: "취약",
   };
@@ -219,18 +223,21 @@ test("카드 설명이 효과를 하나도 빠뜨리지 않는다", () => {
     assert.ok(entry !== undefined, card.id + ": 문구가 없다");
     const text = entry.text;
     for (const effect of card.effects) {
-      // 수량 — 숫자 또는 한글 수사
-      const forms = [String(effect.amount), ...(KO[effect.amount] ?? [])];
-      assert.ok(forms.some(form => text.includes(form)),
-        card.id + ": " + effect.kind + " " + effect.amount + " 수량이 설명에 없다 — " + text);
-      // 종류 — 피해·방벽·카드 또는 상태 이름
+      // 수량 — 숫자 또는 한글 수사. **해제만 수량 검사에서 뺀다** (수량이 없다).
+      if (effect.kind !== "cleanse") {
+        const forms = [String(effect.amount), ...(KO[effect.amount] ?? [])];
+        assert.ok(forms.some(form => text.includes(form)),
+          card.id + ": " + effect.kind + " " + effect.amount + " 수량이 설명에 없다 — " + text);
+      }
+      // 종류 — 피해·방벽·카드·회복·해제 또는 상태 이름. **해제도 검사한다.**
       const word = effect.kind === "status" ? STATUS[effect.status] : KIND[effect.kind];
-      assert.ok(word !== undefined, card.id + ": 알 수 없는 효과 종류");
+      assert.ok(word !== undefined, card.id + ": 알 수 없는 효과 종류: " + effect.kind);
       assert.ok(text.includes(word),
         card.id + ": " + word + " 가 설명에 없다 — " + text);
     }
     // 설명에 나오는 숫자는 전부 선언에 있는 값이어야 한다.
-    const declared = new Set<number>([card.cost, ...card.effects.map(e => e.amount)]);
+    const declared = new Set<number>([card.cost,
+      ...card.effects.flatMap(e => e.kind === "cleanse" ? [] : [e.amount])]);
     const found: string[] = text.match(/[0-9]+/g) ?? [];
     for (const raw of found) {
       assert.ok(declared.has(Number(raw)),

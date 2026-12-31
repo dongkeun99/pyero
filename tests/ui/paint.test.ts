@@ -9,6 +9,33 @@ import { buildView, nextCommandId, SCREEN } from "../../src/ui/model.ts";
 const NEWLINE = String.fromCharCode(10);
 
 /**
+ * 함수 본문만 자른다. **줄끝을 가린다.**
+ *
+ * 소스가 CRLF 라 `indexOf("\n}\n")` 는 **절대 맞지 않고** -1 을 돌려준다.
+ * 그걸 그대로 slice 에 넣으면 `slice(at, -1)` 이 되어 **파일 끝까지** 잘려 나왔고,
+ * 함수 하나만 본다고 믿은 단언들이 실제로는 파일 전체를 뒤졌다
+ * (reviews/0075 F-2 를 고치다 발견 — 12곳이 모두 그랬다).
+ */
+function bodyOf(source: string, marker: string): string {
+  const at = source.indexOf(marker);
+  assert.ok(at >= 0, marker + " 를 찾지 못했다");
+  return bodyFrom(source, at);
+}
+
+/** `at` 부터 시작하는 블록의 본문. 열 0 의 닫는 괄호까지다. */
+function bodyFrom(source: string, at: number): string {
+  const rest = source.slice(at);
+  // 줄끝이 CRLF 라 정규식 대신 **줄 단위**로 열 0 의 닫는 괄호를 찾는다.
+  const lines = rest.split(NEWLINE);
+  let used = 0;
+  for (let i = 1; i < lines.length; i++) {
+    used += lines[i - 1]!.length + 1;
+    if (lines[i]!.replace(String.fromCharCode(13), "") === "}") return rest.slice(0, used);
+  }
+  assert.fail("블록의 끝을 찾지 못했다");
+}
+
+/**
  * paint() 가 **실제로 무엇을 그리는지** 본다.
  *
  * 소스 문자열 검사는 "함수는 정의돼 있는데 호출하지 않는" 경우를 놓친다
@@ -158,7 +185,7 @@ test("main.ts 는 새 런을 시작 즉시 저장한다", () => {
   const main = readFileSync("src/ui/main.ts", "utf8");
   const at = main.indexOf("function start(");
   assert.ok(at >= 0, "start() 를 찾지 못했다");
-  const body = main.slice(at, main.indexOf(NEWLINE + "}" + NEWLINE, at));
+  const body = bodyFrom(main, at);
   assert.ok(body.includes("persist()"),
     "start() 가 저장하지 않는다 — 새 런의 첫 저장이 1구역 뒤로 밀린다");
 });
@@ -184,12 +211,12 @@ test("나가기 안내는 이 판의 저장 여부로 갈린다", () => {
   const main = readFileSync("src/ui/main.ts", "utf8");
   assert.ok(main.includes("savedThisRun"), "이 판의 저장 여부를 추적하지 않는다");
   const at = main.indexOf("function leaveWarning(");
-  const body = main.slice(at, main.indexOf(NEWLINE + "}" + NEWLINE, at));
+  const body = bodyFrom(main, at);
   assert.ok(body.includes("savedThisRun"), "나가기 안내가 이 판의 저장 여부를 보지 않는다");
   assert.ok(body.includes("다른 판"), "다른 판의 세이브라는 사실을 말하지 않는다");
   // persist 성공에서만 참이 되어야 한다.
   const persistAt = main.indexOf("function persist(");
-  const persistBody = main.slice(persistAt, main.indexOf(NEWLINE + "}" + NEWLINE, persistAt));
+  const persistBody = bodyFrom(main, persistAt);
   assert.ok(persistBody.includes("savedThisRun = true"), "저장 성공을 기록하지 않는다");
 });
 
@@ -228,17 +255,17 @@ test("수를 둘 때마다, 그리고 쉬는 동안에도 저장한다", () => {
   // 오너 6차 판정: 카드 선택·턴 종료마다, 그리고 10초마다.
   const main = readFileSync("src/ui/main.ts", "utf8");
   const dispatchAt = main.indexOf("function dispatch(");
-  const body = main.slice(dispatchAt, main.indexOf(NEWLINE + "}" + NEWLINE, dispatchAt));
+  const body = bodyFrom(main, dispatchAt);
   assert.ok(body.includes("persist()"), "수를 둬도 저장하지 않는다");
   assert.ok(body.includes("restartIdleSave()"), "주기 저장을 다시 세지 않는다");
-  assert.ok(main.includes("10_000"), "10초 주기가 아니다");
+  assert.ok(main.includes("20_000"), "20초 주기가 아니다 (오너 9차 판정으로 10초 → 20초)");
   // 되돌린 직후에도 저장해야 새로고침 때 되돌리기 전 상태가 살아나지 않는다.
   const undoAt = main.indexOf("function undoOnce(");
-  const undoBody = main.slice(undoAt, main.indexOf(NEWLINE + "}" + NEWLINE, undoAt));
+  const undoBody = bodyFrom(main, undoAt);
   assert.ok(undoBody.includes("persist()"), "되돌린 뒤 저장하지 않는다 (reviews/0058 F-2)");
   // 끝난 판은 저장하지 않는다.
   const persistAt = main.indexOf("function persist(");
-  const persistBody = main.slice(persistAt, main.indexOf(NEWLINE + "}" + NEWLINE, persistAt));
+  const persistBody = bodyFrom(main, persistAt);
   assert.ok(persistBody.includes("victory") && persistBody.includes("defeat"),
     "끝난 판도 저장한다");
   assert.ok(!persistBody.includes("!== \"map\""), "아직 맵 화면으로 제한하고 있다");
@@ -250,14 +277,14 @@ test("주기 저장은 확인 상자를 부수지 않는다", () => {
   const main = readFileSync("src/ui/main.ts", "utf8");
   const at = main.indexOf("function restartIdleSave(");
   assert.ok(at >= 0, "주기 저장을 찾지 못했다");
-  const body = main.slice(at, main.indexOf(NEWLINE + "}" + NEWLINE, at));
+  const body = bodyFrom(main, at);
   assert.ok(body.includes("persist()"), "주기 저장이 저장하지 않는다");
-  const renderAt = body.indexOf("render()");
-  assert.ok(renderAt >= 0, "주기 저장이 화면을 갱신하지 않는다");
-  // render 바로 앞에 상자 여부를 보는 조건이 있어야 한다.
-  const guard = body.slice(Math.max(0, renderAt - 60), renderAt);
-  assert.ok(guard.includes("closeModal === undefined"),
-    "확인 상자가 떠 있어도 다시 그린다 — 상자가 사라지고 포커스를 빼앗는다");
+  // **주기 틱은 아예 다시 그리지 않는다** (reviews/0075 F-2 로 개정).
+  // 전에는 `closeModal === undefined` 로 모달만 피했는데, 그래도 호버 테두리가 깜빡이고
+  // 포커스가 제목으로 돌아갔다. 이제 표시 두 글자만 갈아 끼우므로 셋 다 사라진다.
+  assert.ok(!body.includes("render()"),
+    "주기 저장이 아직 화면을 통째로 다시 그린다 — 호버 깜빡임과 포커스 탈취가 남는다");
+  assert.ok(body.includes("syncSaveMark()"), "주기 저장이 표시를 갱신하지 않는다");
   // 화면을 갈기 전에 반드시 상자를 닫아 리스너를 치운다.
   const renderFn = main.slice(main.indexOf("function render(): void {"));
   assert.ok(renderFn.slice(0, 400).includes("closeModal()"),
@@ -269,11 +296,11 @@ test("주기 저장은 런과 함께 시작하고 끝난다", () => {
   const main = readFileSync("src/ui/main.ts", "utf8");
   assert.ok(main.includes("function stopIdleSave("), "주기를 멈추는 길이 없다");
   const startAt = main.indexOf("function start(");
-  const startBody = main.slice(startAt, main.indexOf(NEWLINE + "}" + NEWLINE, startAt));
+  const startBody = bodyFrom(main, startAt);
   assert.ok(startBody.includes("restartIdleSave()"), "런을 시작해도 주기가 돌지 않는다");
   // 끝난 판과 타이틀에서는 멈춘다.
   const renderAt = main.indexOf("function render(): void {");
-  const renderBody = main.slice(renderAt, main.indexOf(NEWLINE + "}" + NEWLINE, renderAt));
+  const renderBody = bodyFrom(main, renderAt);
   assert.ok(renderBody.includes("stopIdleSave()"), "끝난 판에서 주기를 멈추지 않는다");
   // **핸들러 안으로 잘라야 한다.** 넉넉히 자르면 아래 함수 정의까지 읽어 거짓 통과한다.
   const leaveAt = main.indexOf("onLeave:");
@@ -283,19 +310,24 @@ test("주기 저장은 런과 함께 시작하고 끝난다", () => {
   assert.ok(leaveBody.includes("stopIdleSave()"), "타이틀로 나가도 주기가 남는다");
   // 틱마다 또 간격을 재면 경계에서 건너뛴다.
   const idleAt = main.indexOf("function restartIdleSave(");
-  const idleBody = main.slice(idleAt, main.indexOf(NEWLINE + "}" + NEWLINE, idleAt));
-  assert.ok(!idleBody.includes("< 10_000"), "틱 안에서 간격을 또 재 경계 틱을 건너뛴다");
+  const idleBody = bodyFrom(main, idleAt);
+  assert.ok(!idleBody.includes("< 20_000"), "틱 안에서 간격을 또 재 경계 틱을 건너뛴다");
 });
 
 test("저장됨은 마지막 시도가 성공했을 때만 뜬다", () => {
   // savedThisRun 은 과거 성공 여부다. 방금 실패한 수에도 뜨면 거짓말이 된다 (F-4).
   const main = readFileSync("src/ui/main.ts", "utf8");
   assert.ok(main.includes("lastSaveOk"), "마지막 시도의 결과를 추적하지 않는다");
-  const at = main.indexOf("const fresh =");
-  assert.ok(at >= 0, "표시 조건을 찾지 못했다");
-  const line = main.slice(at, main.indexOf(";", at));
+  // 조건은 `markNow()` 한 곳에 모였다 (reviews/0075 F-2). 전체 렌더와 부분 갱신이
+  // **같은 판단**을 써야 둘이 어긋나지 않는다.
+  const at = main.indexOf("function markNow(): boolean {");
+  assert.ok(at >= 0, "표시 조건 함수를 찾지 못했다");
+  const line = main.slice(at, main.indexOf(NEWLINE + "}", at));
   assert.ok(line.includes("lastSaveOk"), "표시가 마지막 시도 결과를 보지 않는다");
   assert.ok(line.includes("saveNote === undefined"), "실패 경고와 함께 뜬다");
+  // 두 경로가 모두 이 함수를 써야 한다.
+  assert.ok(main.includes("const fresh = markNow();"), "전체 렌더가 다른 판단을 쓴다");
+  assert.ok(main.includes("mark.textContent = markNow()"), "부분 갱신이 다른 판단을 쓴다");
   // 수를 두지 않아도 스스로 사라져야 한다.
   assert.ok(main.includes("markTimer"), "표시 만료를 예약하지 않는다");
 });

@@ -11,6 +11,11 @@ const take = (amount: number): Effect => ({ kind: "draw", amount });
 const heat = (amount: number): Effect => mark("overheat", amount, "self");
 const boost = (amount: number): Effect => mark("power", amount, "self");
 
+// 회복과 해제는 2026-12-31 엔진 개정으로 생긴 primitive 다 (docs/contracts.md, reviews/0072).
+// 해제는 **수량이 없다** — 누출·과열·약화·취약을 모두 지우고 출력과 방벽은 남긴다.
+const heal = (amount: number): Effect => ({ kind: "heal", target: "self", amount });
+const flush = (): Effect => ({ kind: "cleanse", target: "self" });
+
 export const cards: Card[] = [
   // ── 공격 ─────────────────────────────────────────────
   { id: "vent", cost: 1, target: "chosen", effects: [hit(6)], upgraded: [hit(9)] },
@@ -35,4 +40,11 @@ export const cards: Card[] = [
   { id: "inspect", cost: 0, target: "self", effects: [take(2)], upgraded: [take(3)] },
   { id: "calibrate", cost: 1, target: "self", effects: [boost(2)], upgraded: [boost(3)] },
   { id: "overdrive", cost: 0, target: "self", exhaust: true, effects: [boost(3), heat(2)], upgraded: [boost(4), heat(2)] },
+
+  // ── 회복·정화 (오너 8·9차 판정) ───────────────────────
+  // 회복은 전투 중에도 체력을 되돌린다. 전에는 휴식에서만 가능했다.
+  { id: "patch", cost: 1, target: "self", effects: [heal(3)], upgraded: [heal(5)] },
+  { id: "weld", cost: 2, target: "self", effects: [heal(6)], upgraded: [heal(9)] },
+  // 전력 3 은 한 턴을 통째로 쓰는 값이다. 디버프가 쌓였을 때만 쓸 만하게 둔다.
+  { id: "rinse", cost: 3, target: "self", effects: [flush()], upgraded: [flush(), take(1)] },
 ];

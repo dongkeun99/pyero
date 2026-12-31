@@ -6,14 +6,14 @@ import { relics } from "./relics/index.ts";
 // M0 캠페인. 모든 수치는 선언 리터럴이며 엔진 계약(docs/contracts.md)만 조합한다.
 // 밸런스 수치는 조정 대상이다 — 최종 판정은 오너의 직접 플레이다 (CLAUDE.md §6.3).
 export const campaign: Campaign = {
-  contentVersion: "m0-content-v2",
+  contentVersion: "m0-content-v3",
   rules: { energy: 3, draw: 5, threshold: 6, cap: 99 },
   cards,
   enemies,
   relics,
 
   maxHp: 40,
-  // 18종 중 4종만 시작 덱에 들어간다. 나머지 14종은 보상 후보다.
+  // 21종 중 4종만 시작 덱에 들어간다. 나머지 17종은 보상 후보다.
   startingDeck: [
     "vent", "vent", "vent", "vent",
     "shield", "shield", "shield", "shield",
@@ -24,6 +24,8 @@ export const campaign: Campaign = {
   rewardPool: [
     "tap", "purge", "lance", "breach", "surge", "sweep", "cascade",
     "brace", "absorb", "damp", "spread", "expose", "calibrate", "overdrive",
+    // 오너 8·9차 판정으로 더한 회복·정화 (reviews/0072 엔진 개정)
+    "patch", "weld", "rinse",
   ],
   rewardCount: 3,
   healPercent: 30,

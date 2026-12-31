@@ -124,7 +124,7 @@ function renderBuildInfo(): void {
 
 /**
  * 저장. **오너 6차 판정으로 노드 경계 제한이 풀렸다** — 수를 둘 때마다, 그리고
- * 턴이 길어지면 10초마다 저장한다 (REQ-50 개정). 실패해도 플레이를 막지 않는다.
+ * 턴이 길어지면 20초마다 저장한다 (REQ-50 개정). 실패해도 플레이를 막지 않는다.
  */
 function persist(): void {
   if (game === undefined) return;
@@ -223,7 +223,7 @@ const handlers: Handlers = {
       if (host !== null) {
         closeModal = askModal(host, {
           title: "턴 종료 하시겠습니까?",
-          body: `아직 사용할 수 있는 전력이 ${left} 남아 있습니다.`,
+          body: [`아직 사용할 수 있는 전력이 ${left} 남아 있습니다.`],
           cancel: "취소",
           confirm: "턴 종료",
         },
@@ -241,7 +241,9 @@ const handlers: Handlers = {
           title: "카드를 덱에 넣습니다",
           // 서술격 조사 "입니다" 는 앞말에 붙여 쓴다 (reviews/0070 F-9).
           // 오너가 적어 준 문구에는 띄어져 있었지만 맞춤법에 맞춰 붙였다.
-          body: `선택하신 카드는 ${action.label}입니다. 진행하시겠습니까?`,
+          // 줄을 나누고 카드 이름만 굵게·다른 색으로 강조한다 (오너 9차 판정).
+          body: [`선택하신 카드는 ${action.label}입니다.`, "진행하시겠습니까?"],
+          mark: action.label,
           cancel: "취소",
           confirm: "진행",
         },
@@ -291,7 +293,7 @@ const handlers: Handlers = {
 };
 
 /**
- * 10초 주기 저장. 카드를 고르는 동안에는 입력이 없어 수 단위 저장만으로는 오래 비게 된다
+ * 20초 주기 저장. 카드를 고르는 동안에는 입력이 없어 수 단위 저장만으로는 오래 비게 된다
  * (오너 6차 판정). 수를 둘 때마다 다시 센다.
  */
 /** 주기 저장을 멈춘다. 타이틀·승패·오류에서는 돌 이유가 없다 (reviews/0061 F-2). */
@@ -301,11 +303,50 @@ function stopIdleSave(): void {
 }
 
 /**
- * 10초 주기 저장. 카드를 고르는 동안에는 입력이 없어 수 단위 저장만으로는 오래 비게 된다.
+ * 20초 주기 저장. 카드를 고르는 동안에는 입력이 없어 수 단위 저장만으로는 오래 비게 된다.
  *
- * **간격 검사를 또 두지 않는다** — 틱이 9,999ms 에 오면 건너뛰고 다음 틱까지 10초를 더 기다린다
+ * **간격 검사를 또 두지 않는다** — 틱이 19,999ms 에 오면 건너뛰고 다음 틱까지 20초를 더 기다린다
  * (reviews/0061 F-2). 수를 둘 때마다 타이머를 다시 깔므로 간격은 타이머가 보장한다.
  */
+/** "저장됨" 을 지금 보여야 하는지. 성공한 직후 4초 동안만이다. */
+function markNow(): boolean {
+  return lastSaveOk && saveNote === undefined && Date.now() - savedAtMs < 4000;
+}
+
+/**
+ * **저장 표시만 갈아 끼운다.** 화면을 통째로 다시 그리지 않는다.
+ *
+ * 주기 저장이 `render()` 를 부르면 세 가지가 한꺼번에 깨졌다 (오너 9차 판정, reviews/0075 F-2):
+ * 1. 갓 만들어진 버튼에 `:hover` 가 한 프레임 늦게 붙어 **테두리가 깜빡인다.**
+ * 2. `paint` 가 제목이나 첫 대상으로 **포커스를 되돌려** 키보드 조작 위치를 빼앗는다
+ *    (reviews/0065 F-5 — 네 게이트째 밀려 있던 결함이다).
+ * 3. 확인 상자가 떠 있으면 다시 그릴 수 없어 표시가 멈췄다.
+ *
+ * 바뀌는 것은 글자 두 개뿐이므로 **그 두 노드만** 만진다. 그러면 셋 다 사라진다 —
+ * 노드가 교체되지 않으니 호버도 포커스도 모달도 그대로다.
+ */
+function syncSaveMark(): void {
+  const host = stage();
+  if (host === null) return;
+  const mark = host.querySelector(".saved-mark");
+  if (mark !== null) mark.textContent = markNow() ? "저장됨" : "";
+  // 저장 경고도 같은 자리에서 맞춘다. 없으면 치우고, 생겼으면 붙인다.
+  const warn = host.querySelector(".screen-note--warn");
+  if (saveNote === undefined) warn?.remove();
+  else if (warn !== null) warn.textContent = saveNote;
+  else host.append(el("p", "screen-note screen-note--warn", saveNote));
+  scheduleMarkClear();
+}
+
+/** 표시가 떠 있으면 스스로 사라지도록 예약한다. 수를 두지 않아도 꺼져야 한다. */
+function scheduleMarkClear(): void {
+  if (markTimer !== undefined) clearTimeout(markTimer);
+  markTimer = undefined;
+  if (!markNow()) return;
+  markTimer = setTimeout(() => { markTimer = undefined; syncSaveMark(); },
+    Math.max(0, 4000 - (Date.now() - savedAtMs)));
+}
+
 function restartIdleSave(): void {
   stopIdleSave();
   idleTimer = setInterval(() => {
@@ -313,10 +354,9 @@ function restartIdleSave(): void {
     const screen = game.snapshot()?.screen;
     if (screen === "victory" || screen === "defeat") { stopIdleSave(); return; }
     persist();
-    // **확인 상자가 떠 있으면 다시 그리지 않는다.** 그리면 상자가 사라지고 포커스를 빼앗는다
-    // (reviews/0061 F-3). 저장 자체는 하고 표시만 다음 입력에서 갱신한다.
-    if (closeModal === undefined) render();
-  }, 10_000);
+    // **다시 그리지 않는다.** 표시 두 글자만 갈아 끼우므로 모달·호버·포커스가 모두 살아 있다.
+    syncSaveMark();
+  }, 20_000);
 }
 
 function render(): void {
@@ -332,13 +372,9 @@ function render(): void {
   const { onUndo: _hidden, ...withoutUndo } = handlers;
   const base: Handlers = undoDepth(game) > 0 ? handlers : withoutUndo;
   // **마지막 시도가 성공했을 때만** 알린다. 실패 경고와 함께 뜨면 거짓말이 된다.
-  const fresh = lastSaveOk && saveNote === undefined && Date.now() - savedAtMs < 4000;
-  // 수를 두지 않아도 스스로 사라져야 한다 (reviews/0061 F-4).
-  if (markTimer !== undefined) clearTimeout(markTimer);
-  if (fresh) {
-    markTimer = setTimeout(() => { markTimer = undefined; if (closeModal === undefined) render(); },
-      4000 - (Date.now() - savedAtMs));
-  }
+  const fresh = markNow();
+  // 수를 두지 않아도 스스로 사라져야 한다 (reviews/0061 F-4). 예약은 한 곳에 모았다.
+  scheduleMarkClear();
   const live: Handlers = fresh ? { ...base, savedMark: "저장됨" } : base;
   void _hidden;
   const warning = leaving ? leaveWarning() : undefined;

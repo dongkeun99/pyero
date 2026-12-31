@@ -201,7 +201,8 @@ body {
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  /* **전환을 두지 않는다.** 주기 저장이 화면을 다시 그리면 갓 만들어진 버튼에 :hover 가
+     한 프레임 늦게 붙어 테두리가 깜빡인다 (오너 9차 판정 — 카드와 턴 종료 모두 같은 현상). */
 }
 
 .btn:hover:not(:disabled) { border-color: var(--rust); }
@@ -325,8 +326,16 @@ body {
 .bar-fill { height: 100%; background: var(--rust-dim); transition: width 160ms ease-out; }
 
 /* 손패 */
-.hand { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
-.card { flex: 1 1 11rem; display: flex; }
+/* **손패는 바둑판이다** (오너 9차 판정). flex-wrap 으로 흘리면 4장일 때 윗줄 3 · 아랫줄 1 이
+   되고 마지막 한 장이 혼자 가로로 늘어난다. 열 수를 고정해야 줄이 고르게 나뉜다.
+   열 수는 `--cards` 로 들어온다 (model 이 장수에서 계산한다): 3장 이하는 한 줄,
+   그보다 많으면 ceil(n/2) 라서 4→2+2, 5→3+2, 6→3+3, 7→4+3 이 된다. */
+.hand {
+  display: grid;
+  grid-template-columns: repeat(var(--cards, 2), minmax(0, 1fr));
+  gap: 0.5rem; margin: 0; padding: 0; list-style: none;
+}
+.card { display: flex; }
 .card-face {
   flex: 1;
   display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto;
@@ -366,6 +375,33 @@ body {
   background: var(--rust-dim); color: #fff; border-color: var(--rust-dim);
 }
 .card-why { margin: 0.2rem 0 0; font-size: 0.78rem; color: var(--warn); }
+/* ── 인라인 조작 (오너 9차 판정) ───────────────────────
+   머리글·계기판 줄 오른쪽 끝에 붙는 작은 버튼. 하단 목록까지 내려가지 않아도 되게 한다.
+   아이콘은 장식이고 이름이 접근 가능한 이름을 만든다. */
+.lead-row, .meter-row {
+  display: flex; align-items: center; gap: 0.75rem;
+  /* 좁은 화면에서는 버튼이 아래로 내려간다. 글자가 찌그러지는 것보다 낫다. */
+  flex-wrap: wrap;
+}
+.lead-row > .screen-lead, .meter-row > .meters { flex: 1 1 auto; }
+/* 글자 확대에서 두 버튼 묶음이 넘칠 수 있다 — 안에서도 줄을 바꾼다 (reviews/0075 F-4). */
+.lead-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; flex: 0 1 auto; }
+.inline-btn {
+  display: inline-flex; align-items: center; gap: 0.35rem;
+  min-height: var(--tap); padding: 0.4rem 0.8rem;
+  border: 1px solid var(--panel-edge); border-radius: var(--radius);
+  background: var(--panel); color: var(--ink);
+  font: inherit; font-size: 0.88rem; font-weight: 600; cursor: pointer;
+  /* **transition 을 두지 않는다.** 주기 저장이 화면을 다시 그릴 때 갓 만들어진 버튼에
+     :hover 가 한 프레임 늦게 붙어 테두리가 깜빡인다 (오너 9차 판정). */
+}
+.inline-btn:hover { border-color: var(--rust); }
+.ico { font-size: 1.05em; line-height: 1; }
+.inline-label { white-space: nowrap; }
+
+/* 확인 상자에서 강조할 조각 — 카드 이름 (오너 9차 판정) */
+.modal-mark { color: var(--rust); font-weight: 700; }
+
 .btn-label { display: block; font-weight: 600; }
 .btn-detail { display: block; margin-top: 0.1rem; font-size: 0.82rem; font-weight: 400; opacity: 0.85; }
 
@@ -373,7 +409,10 @@ body {
 @media (max-width: 30rem) {
   .screen { gap: 0.75rem; }
   .unit { flex-basis: 100%; }
-  .card { flex-basis: 100%; }
+  /* **격자에서는 flex-basis 가 듣지 않는다** (reviews/0075 F-3). 열 수를 직접 줄인다.
+     320px 에서 좌우 여백을 빼면 288px 이고, 4열이면 칸당 66px 라 비용(28)+여백(22.4)+
+     간격(8)+테두리(2) = 60.4px 만으로 한글 한 글자 자리도 안 남는다. 좁으면 두 열까지만 쓴다. */
+  .hand { grid-template-columns: repeat(min(var(--cards, 2), 2), minmax(0, 1fr)); }
   /* 세로 배치에서도 .btn 의 flex-grow 가 높이로 작동한다. 내용 높이에 맞춘다. */
   .actions { flex-direction: column; align-items: stretch; }
   /* 세로 배치에서 flex-grow 는 높이로 작동한다. .choice 래퍼가 생긴 뒤
@@ -440,7 +479,17 @@ body {
 /* .choice 는 버튼을 감싸기만 한다. 세로 flex 라서 안쪽 .btn 의 `flex: 1 1 12rem` 이
    **높이로** 작동해 버튼이 칸을 가득 채웠다 (오너 2차 판정: "턴 종료 세로가 너무 길다"). */
 .choice { position: relative; display: flex; flex-direction: column; flex: 1 1 14rem; }
+/* 세로에서는 flex-grow 가 **높이로** 작동해 턴 종료가 74px → 224px 가 됐던 회귀로 돌아간다.
+   그래서 **기본은 늘리지 않는다.** */
 .choice > .btn { flex: 0 0 auto; }
+
+/* 설명이 짧은 선택지와 긴 선택지의 **높이를 맞춘다** (오너 9차 판정 — 휴식에서 어긋났다).
+   **가로 구간에만** 건다. 세로 예외를 미디어쿼리 안에 두면 같은 명시도의 기본 규칙이
+   뒤에 와서 이긴다 — 실제로 그렇게 무력화됐다 (reviews/0075 F-3). 적용 구간을 좁혀 막는다. */
+@media (min-width: 30.0625rem) {
+  .actions { align-items: stretch; }
+  .choice > .btn { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: center; }
+}
 .topbar-warn {
   flex: 1 1 100%;
   margin: 0.15rem 0 0;
@@ -569,44 +618,34 @@ body {
  * 이전 판은 64rem(1024)에서 켜 1024~1263 구간에서 설명이 화면 밖으로 나갔다 (reviews/0049 F-3).
  */
 @media (min-width: 80rem) and (min-height: 560px) {
-  .stage { position: relative; }
-  .layout > .guides {
-    position: absolute;
-    top: 0;
-    left: calc(100% + 1.5rem);
-    /* 15rem 에서는 한 줄에 열 몇 글자뿐이라 설명이 세로로 길어졌다.
-       **전환점(80rem)에서 들어가는 최대가 16.97rem** 이다 — 스크롤바 17px 을 뺀 1263px 에서
-       무대 절반(336)과 간격(24)을 빼면 271.5px 남는다. 넓은 뷰포트만 보고 19rem 을 쓰면
-       전환점에서 화면을 넘는다 (tests/ui/view.test.ts 가 부등식으로 잡아냈다).
-       폭을 넓히면 줄바꿈이 줄어 **같은 높이로 더 많이 읽힌다** (오너 8차 판정). */
-    width: 16.5rem;
-    /* **바깥은 스크롤하지 않는다.** 바깥에 스크롤을 두면 용어 설명을 내리다가
-       카드 설명 버튼이 같은 칸 안에서 따라 나온다 (오너 6차 판정).
-       둘은 완전히 별개의 상자이고 각자 자기 안에서만 스크롤한다. */
-    max-height: 100%;
+  /* **2열 grid 다.** 전에는 설명이 `position: absolute` 라 둘 다 열면 꼬리말과 겹쳤고,
+     겹침을 피하려 둘째 개방에서 흐름으로 내리자 **패널이 통째로 자리를 옮겨** 읽던 위치가
+     사라졌다 (reviews/0075 F-1 — Codex 가 그 안을 반려하고 이 구조를 제안했다).
+     정상 흐름에 두면 자리가 바뀌지 않고, **행 높이에 참여하므로** 꼬리말이 더 긴 열 뒤로
+     밀린다. 겹칠 수가 없으니 개수 분기(`:has`)도 필요 없다 — 상자가 셋이 돼도 성립한다.
+     첫 열을 `100%` 로 둬 무대 폭을 그대로 지키고 둘째 열만 오른쪽 여백으로 나간다.
+     전환점(80rem)에서 들어가는 최대 폭이 16.97rem 이라는 계산은 그대로다. */
+  .layout {
+    display: grid;
+    grid-template-columns: 100% 16.5rem;
+    column-gap: 1.5rem;
+    align-items: start;
   }
+  .layout > .screen { min-width: 0; margin-bottom: 0; }
+  /* 무대는 세로 가운데 정렬인데 설명이 흐름에 들어오면 열고 닫을 때마다 내용이 위아래로
+     움직인다. 넓은 구간에서는 **위를 기준**으로 고정한다 (reviews/0075 F-1). */
+  .stage { justify-content: flex-start; }
+  .layout > .guides { width: auto; }
+  /* 본문 상한은 **뷰포트 높이에서 유도한다.** 고정비(머리말·머리글)가 전부 rem 기반이라
+     빼는 양도 rem 으로 적는다 — px 로 빼면 글꼴 확대에서 상한이 과대평가된다
+     (reviews/0070 F-6, 실측 여유 −114.7px). 205px = 12.8rem, 410px = 25.6rem 이다.
+
+     이제 패널이 흐름에 있으므로 **꼬리말을 침범할 수 없다.** 상한은 겹침을 막기 위한 것이
+     아니라 **한 상자가 화면을 독차지하지 않게** 하는 것이다. 둘 다 열려도 각자 같은 상한을
+     쓰고, 모자라면 각 상자가 자기 안에서 스크롤한다 (오너 6차 판정: 바깥 스크롤 금지). */
+  .layout > .guides .guide-body { max-height: max(6rem, calc(100vh - 25.6rem)); }
   /* (`.guides` 를 flex 로 나누는 쪽은 `<details>` 에 `display: flex` 가 필요한데
       그러면 닫힌 상태의 내용 숨김이 깨져 본문이 잘린 채 남는다 — 실측 확인.) */
-  /* 본문 상한은 **뷰포트 높이에서 유도한다.** `min(28vh, 8.5rem)` 은 695px 높이에서만
-     맞았고 600px 에서는 둘 다 열었을 때 꼬리말 선을 65px 넘었다 (자체발견, 실측).
-     28vh 항은 뷰포트가 486px 아래로 내려가야 비로소 묶이기 때문에 짧은 화면을 못 지킨다.
-     실측 두 점(600→꼬리말선 542.7 / 695→637.9)에서 기울기가 1.00 이므로
-     꼬리말선 ≈ 100vh − 57px 이고, 무대 상단 236px 과 머리글 둘+간격 100px 을 빼면
-     **본문에 남는 총량 ≈ 100vh − 393px** 이다. 둘로 나눠 쓰고 8px 여유를 남긴다.
-
-          **빼는 양도 rem 으로 적는다.** 모델이 재현하는 고정비(머리말 236px, 머리글 100px)는
-          전부 rem 기반이라 루트 글꼴이 커지면 같이 커진다. px 로 빼 두면 글꼴을 키웠을 때
-          빼는 양만 그대로여서 상한이 과대평가되고 꼬리말을 침범한다 (reviews/0070 F-6).
-          205px = 12.8rem, 410px = 25.6rem (16px 기준) 이므로 기본 동작은 그대로다. */
-  .layout > .guides .guide-body { max-height: max(4rem, calc(50vh - 12.8rem)); }
-  /* **하나만 열려 있으면 그 하나가 두 몫을 쓴다** (오너 8차 판정: 보이는 영역을 넓혀 달라).
-     닫힌 상자의 본문은 칠해지지 않으므로, 열린 것이 하나일 때도 절반으로 묶어 두면
-     남은 절반을 그냥 버린다. 위 유도에서 총량이 `100vh − 393px` 이므로 하나가 다 쓴다.
-     17px 여유를 남긴다. 상자가 정확히 둘일 때만 성립하는 산술이라
-     `~` 로 "둘 다 열림"인 경우를 가려내고, 그때는 위 규칙(절반)이 그대로 적용된다. */
-  .layout > .guides:not(:has(.guide[open] ~ .guide[open])) .guide[open] > .guide-body {
-    max-height: max(6rem, calc(100vh - 25.6rem));
-  }
   .screen > .topbar {
     position: absolute;
     top: 0;

@@ -42,7 +42,10 @@ function meterList(meters: readonly Meter[]): HTMLElement {
  */
 export type Choice = {
   readonly title: string;
-  readonly body: string;
+  /** 본문. **한 줄이 한 항목**이다 — 줄바꿈은 배열로 표현한다 (오너 9차 판정). */
+  readonly body: readonly string[];
+  /** 본문에서 **강조할 조각**. 그 글자만 굵게·다른 색으로 그린다. 카드 이름 같은 것. */
+  readonly mark?: string;
   readonly cancel: string;
   readonly confirm: string;
 };
@@ -58,7 +61,20 @@ export function askModal(host: HTMLElement, choice: Choice,
   title.id = "modal-title";
   box.setAttribute("aria-labelledby", title.id);
   box.append(title);
-  box.append(el("p", "modal-body", choice.body));
+  // 줄마다 따로 문단을 만든다. **강조 조각도 textContent 로만 넣는다** — innerHTML 금지(§6.3).
+  const mark = choice.mark;
+  for (const line of choice.body) {
+    const paragraph = el("p", "modal-body");
+    const at = mark === undefined || mark.length === 0 ? -1 : line.indexOf(mark);
+    if (mark === undefined || at < 0) {
+      paragraph.textContent = line;
+    } else {
+      paragraph.append(document.createTextNode(line.slice(0, at)));
+      paragraph.append(el("strong", "modal-mark", mark));
+      paragraph.append(document.createTextNode(line.slice(at + mark.length)));
+    }
+    box.append(paragraph);
+  }
 
   const row = el("div", "modal-row");
   const no = el("button", "btn btn--quiet", choice.cancel);
@@ -134,6 +150,23 @@ function chevron(): HTMLElement {
 }
 
 /**
+ * 펼친 항목을 **그 자리에서 보이게** 올린다 (오너 9차 판정).
+ *
+ * 설명 본문은 `overflow-y: auto` 로 잘리므로, 아래쪽까지 스크롤한 상태에서 단어를 누르면
+ * 펼쳐진 글이 보이지 않는 곳에 생긴다. **컨테이너만** 움직인다 —
+ * `scrollIntoView` 는 페이지까지 끌고 가므로 쓰지 않는다.
+ */
+function revealIn(box: HTMLElement, row: HTMLElement): void {
+  const inner = row.getBoundingClientRect();
+  const outer = box.getBoundingClientRect();
+  // 위로 벗어났거나 아래로 넘치면 **항목의 머리를 상자 맨 위에** 붙인다.
+  // 그래야 펼쳐진 본문이 처음부터 보인다.
+  if (inner.top < outer.top || inner.bottom > outer.bottom) {
+    box.scrollTop += inner.top - outer.top;
+  }
+}
+
+/**
  * 화면 우측 설명 패널. **2단 접힘**이다 —
  * 묶음(용어 설명 / 카드 설명)을 열면 항목이 나오고, 항목을 열면 설명이 나온다.
  *
@@ -169,7 +202,10 @@ function guidePanel(guides: readonly Guide[], open: ReadonlySet<string>,
       label.append(chevron());
       row.append(label);
       row.append(el("p", "guide-text", item.text));
-      row.addEventListener("toggle", () => onToggle(itemKey, row.open));
+      row.addEventListener("toggle", () => {
+        onToggle(itemKey, row.open);
+        if (row.open) revealIn(body, row);
+      });
       body.append(row);
     }
     box.append(body);
@@ -220,8 +256,21 @@ function combatantCard(unit: Combatant, onPick?: (key: string) => void): HTMLEle
   return host;
 }
 
+/**
+ * 손패 격자의 **열 수**. 3장 이하는 한 줄, 그보다 많으면 `ceil(n/2)` 다 (오너 9차 판정).
+ * 4→2, 5→3, 6→3, 7→4, 8→4 … 가 되어 줄이 고르게 나뉘고 **마지막 한 장이 혼자 늘어나지 않는다.**
+ * 다섯 열을 넘기면 카드가 너무 좁아지므로 거기서 묶는다.
+ */
+export function handColumns(count: number): number {
+  if (count <= 0) return 1;
+  if (count <= 3) return count;
+  return Math.min(5, Math.ceil(count / 2));
+}
+
 function handList(view: View, onPick: (key: string) => void): HTMLElement {
   const list = el("ul", "hand");
+  // 폭은 CSS 가 정하고 **열 수만** 넘긴다. 연출 값이지 게임 상태가 아니다 (§5.4).
+  list.style.setProperty("--cards", String(handColumns(view.hand.length)));
   for (const card of view.hand) {
     const item = el("li", "card" + (card.playable ? "" : " card--locked") + (card.upgraded ? " card--up" : ""));
     const button = el("button", "card-face");
@@ -241,6 +290,41 @@ function handList(view: View, onPick: (key: string) => void): HTMLElement {
     list.append(item);
   }
   return list;
+}
+
+/** 아이콘 글리프. 장식이라 보조기기에서 숨긴다 — 이름은 옆 글자가 말한다. */
+function glyph(mark: string): HTMLElement {
+  const icon = el("span", "ico", mark);
+  icon.setAttribute("aria-hidden", "true");
+  return icon;
+}
+
+/**
+ * 머리 쪽에 인라인으로 놓는 작은 버튼 (오너 9차 판정).
+ * 하단 목록과 달리 **한 줄에 아이콘 + 이름**만 둔다. 설명은 title 로 남긴다.
+ */
+function inlineButton(action: Action, mark: string, onAct: (action: Action) => void): HTMLElement {
+  const button = el("button", "inline-btn");
+  button.type = "button";
+  button.append(glyph(mark));
+  button.append(el("span", "inline-label", action.label));
+  if (action.detail.length > 0) {
+    // **`title` 만으로는 부족하다** (reviews/0075 F-4). 터치와 키보드 사용자는 title 을 보지
+    // 못하는데, 새로고침은 교전과 보상에서 **이름이 같고 버리는 범위와 횟수가 다르다.**
+    // 보조기기에는 `aria-describedby` 로 범위를 읽히고, 포인터에는 title 을 남긴다.
+    const about = el("span", "sr-only", action.detail);
+    about.id = "about-" + action.key.replace(/[^a-zA-Z0-9_-]/g, "-");
+    button.append(about);
+    button.setAttribute("aria-describedby", about.id);
+    button.setAttribute("title", action.detail);
+  }
+  button.addEventListener("click", () => onAct(action));
+  return button;
+}
+
+/** 인라인 슬롯에 놓을 행동을 키로 뽑는다. 없으면 undefined 다. */
+function pick(view: View, key: string): Action | undefined {
+  return view.actions.find(a => a.key === key);
 }
 
 function actionList(actions: readonly Action[], onAct: (action: Action) => void): HTMLElement {
@@ -334,12 +418,39 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   mark.setAttribute("role", "status");
   head.append(mark);
   root.append(head);
-  root.append(el("p", "screen-lead", view.lead));
+  // 머리글 줄 오른쪽 끝에 **교전 조작**을 붙인다 (오너 9차 판정: 한 화면에 모두 보이게).
+  // 턴 종료를 하단 목록까지 내려가서 찾지 않아도 된다.
+  const endTurn = pick(view, "end");
+  const handRefresh = pick(view, "refresh");
+  if (endTurn !== undefined || handRefresh !== undefined) {
+    const line = el("div", "lead-row");
+    line.append(el("p", "screen-lead", view.lead));
+    const side = el("div", "lead-actions");
+    if (handRefresh !== undefined) side.append(inlineButton(handRefresh, "↻", handlers.onAct));
+    if (endTurn !== undefined) side.append(inlineButton(endTurn, "⏭", handlers.onAct));
+    line.append(side);
+    root.append(line);
+  } else {
+    root.append(el("p", "screen-lead", view.lead));
+  }
   // 종료 화면의 안내는 **버튼보다 위**에 둔다. 아래에 두면 "아래 버튼을 누른다" 가
   // 가리키는 버튼이 정작 자기 위에 있게 된다 (오너 8차 판정).
   const terminal = view.screen === "victory" || view.screen === "defeat";
   if (terminal && view.note !== undefined) root.append(el("p", "screen-note", view.note));
-  root.append(meterList(view.meters));
+  // 보상 화면은 **계기판 줄 오른쪽 끝**에 새로고침과 건너뛰기를 둔다 (오너 8·9차 판정).
+  const reroll = pick(view, "reroll");
+  const skip = view.screen === "reward" ? pick(view, "skip") : undefined;
+  if (reroll !== undefined || skip !== undefined) {
+    const row = el("div", "meter-row");
+    row.append(meterList(view.meters));
+    const side = el("div", "lead-actions");
+    if (reroll !== undefined) side.append(inlineButton(reroll, "↻", handlers.onAct));
+    if (skip !== undefined) side.append(inlineButton(skip, "→", handlers.onAct));
+    row.append(side);
+    root.append(row);
+  } else {
+    root.append(meterList(view.meters));
+  }
 
   if (view.foes.length > 0) {
     const field = el("div", "field");

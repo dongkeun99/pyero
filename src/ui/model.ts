@@ -135,7 +135,10 @@ function aimOf(target: Target, side: Side): string {
  */
 export function brief(effect: Effect): string {
   if (effect.kind === "draw") return `카드 ${effect.amount}장`;
+  // 해제는 **수량이 없는** 효과다 (docs/contracts.md). amount 를 읽으면 안 된다.
+  if (effect.kind === "cleanse") return "디버프 해제";
   if (effect.kind === "status") return `${statusText[effect.status]?.name ?? effect.status} ${effect.amount}`;
+  if (effect.kind === "heal") return `체력 ${effect.amount} 회복`;
   return effect.kind === "attack" ? `피해 ${effect.amount}` : `방벽 ${effect.amount}`;
 }
 
@@ -192,7 +195,10 @@ export function briefAimedAll(effects: readonly Effect[]): string {
 export function describe(effect: Effect, side: Side = "player"): string {
   if (effect.kind === "draw") return `카드 ${effect.amount}장을 뽑는다`;
   const aim = aimOf(effect.target, side);
+  // 해제는 수량이 없으므로 조사를 붙일 대상도 없다. 무엇이 지워지는지를 말한다.
+  if (effect.kind === "cleanse") return `${aim} 걸린 누출·과열·약화·취약을 모두 없앤다`;
   const mark = objectMark(effect.amount);
+  if (effect.kind === "heal") return `${aim} 체력 ${effect.amount}${mark} 회복한다`;
   if (effect.kind === "status") {
     return `${aim} ${statusText[effect.status]?.name ?? effect.status} ${effect.amount}${mark} 부여한다`;
   }
@@ -201,8 +207,23 @@ export function describe(effect: Effect, side: Side = "player"): string {
     : `${aim} 방벽 ${effect.amount}${mark} 부여한다`;
 }
 
+/**
+ * **같은 방향이 이어지면 두 번 말하지 않는다** (오너 9차 판정).
+ * "적 하나에게 피해 9를 준다. 적 하나에게 누출 3을 부여한다." 가 아니라
+ * "적 하나에게 피해 9를 준다. 누출 3을 부여한다." 로 적는다 —
+ * 예고 괄호 안에서 쓰던 `aimedAll` 과 같은 규칙을 문장형에도 적용한 것이다.
+ */
 export function describeAll(effects: readonly Effect[], side: Side = "player"): string {
-  return effects.map(e => describe(e, side)).join(". ") + ".";
+  let last: string | undefined;
+  const parts = effects.map(e => {
+    const line = describe(e, side);
+    if (e.kind === "draw") { last = undefined; return line; }
+    const aim = aimOf(e.target, side);
+    const same = aim === last;
+    last = aim;
+    return same && line.startsWith(aim + " ") ? line.slice(aim.length + 1) : line;
+  });
+  return parts.join(". ") + ".";
 }
 
 /** 유물 트리거가 **언제** 터지는지. `on` 값은 엔진이 둘로 고정해 두었다. */
@@ -265,7 +286,8 @@ function guidesFor(campaign: Campaign, refs: readonly CardRef[]): Guide[] {
       const entry = statusText[key];
       return entry === undefined ? [] : [{ key, name: entry.name, text: entry.text }];
     }),
-    ...["energy", "barrier", "intent", "burst"].flatMap(key => {
+    // 예고는 적 카드에 "다음 동작:" 으로 늘 붙어 있어 따로 설명할 필요가 없다 (오너 9차 판정).
+    ...["energy", "barrier", "burst"].flatMap(key => {
       const entry = termText[key];
       return entry === undefined ? [] : [{ key, name: entry.name, text: entry.text }];
     }),
@@ -416,7 +438,8 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       const effects = isCard ? cardOf(campaign, id).effects : [];
       const detail = isCard
         ? `${cardOf(campaign, id).cost} 전력 · ${briefAimedAll(effects)}`
-        : relicLine(campaign, id);
+        // 부품 설명은 용어 설명에 있으므로 여기서 되풀이하지 않는다 (오너 9차 판정).
+        : "";
       actions.push({
         key: id,
         label: entry?.name ?? id,
@@ -425,9 +448,20 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         tone: "normal",
       });
     }
+    // **새로고침** — 마음에 드는 카드가 없으면 한 번 다시 뽑는다 (오너 8·9차 판정).
+    // 엔진이 `reward` stream 에서 다시 뽑으므로 UI 는 명령만 보낸다 (§5.4). 런당 1회다.
+    if (isCard && s.rewardRerollUsed !== true) {
+      actions.push({
+        key: "reroll",
+        label: "새로고침",
+        detail: "카드를 다시 뽑는다 (한 판에 한 번)",
+        move: { type: "reward_reroll" },
+        tone: "quiet",
+      });
+    }
     actions.push({
       key: "skip",
-      label: "건너뛴다",
+      label: "건너뛰기",
       detail: isCard ? "" : "지금은 챙기지 않는다",
       move: isCard ? { type: "reward_skip" } : { type: "relic_skip" },
       tone: "quiet",
@@ -463,7 +497,7 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       actions.push({
         key: "up:" + held.id,
         label: `${cardText[held.card]?.name ?? held.card} 강화`,
-        detail: (left > 1 ? `${left}장 중 1장 · ` : "") + describeAll(card.upgraded),
+        detail: (left > 1 ? `덱에 ${left}장 있고 그중 1장만 강화된다 · ` : "") + describeAll(card.upgraded),
         move: { type: "rest_choose", action: "upgrade", card: held.id },
         tone: "normal",
       });
@@ -526,6 +560,17 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
           tone: "normal",
         });
       }
+      // **손패 새로고침** — 전투당 1회. 빈 손패에도 사용권이 소비되므로 그때는 내보내지 않는다
+      // (reviews/0072 F-3 의 Codex 권고).
+      if (battle.handRefreshUsed !== true && battle.zones.hand.length > 0) {
+        actions.push({
+          key: "refresh",
+          label: "새로고침",
+          detail: "손패를 버리고 같은 장수를 다시 뽑는다 (전투당 한 번)",
+          move: { type: "hand_refresh" },
+          tone: "quiet",
+        });
+      }
       actions.push({
         key: "end",
         label: "턴 종료",
@@ -566,7 +611,10 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
         barrier: battle.barrier, statuses: statusMeters(battle.statuses), selectable: false, isYou: true,
       },
       hand, actions,
-      ...(picked !== undefined ? { note: "대상을 고른다." } : {}),
+      // **어떤 카드를 골랐는지 적는다** (오너 9차 판정: 상대가 둘일 때 뭘 골랐는지 잊는다).
+      ...(picked !== undefined
+        ? { note: `고른 카드: ${cardText[battle.deck.find(d => d.id === picked)?.card ?? ""]?.name ?? ""} — 적용할 대상을 고른다.` }
+        : {}),
     };
   }
 
@@ -587,10 +635,22 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
  * (reviews/0034 C-4). 적 카드에 버튼이 실제로 그려지는 조건(`selectable`)에서
  * 집합을 만들므로, 그 조건이 바뀌면 이 규칙도 함께 따라간다.
  */
+/**
+ * 화면 머리 쪽에 **인라인으로** 놓는 행동들. 하단 목록에서는 뺀다 (오너 9차 판정).
+ * - `end`     교전: 머리글 줄 오른쪽 끝. "한 화면에 모두 보이는 게 좋다"
+ * - `refresh` 교전: 턴 종료 왼쪽
+ * - `reroll`  보상: 계기판 줄 오른쪽 끝
+ * - `skip`    보상: 새로고침 오른쪽 (화살표 아이콘)
+ */
+export const INLINE_KEYS: readonly string[] = ["end", "refresh", "reroll", "skip"];
+
 export function listedActions(view: View): readonly Action[] {
+  const notInline = (a: Action) => !INLINE_KEYS.includes(a.key);
+  if (view.screen === "reward") return view.actions.filter(notInline);
   if (view.screen !== "battle") return view.actions;
   const inline = new Set(view.foes.filter(foe => foe.selectable).map(foe => "hit:" + foe.key));
-  return view.actions.filter(action => !action.key.startsWith("play:") && !inline.has(action.key));
+  return view.actions.filter(action =>
+    !action.key.startsWith("play:") && !inline.has(action.key) && notInline(action));
 }
 
 /** 런 하나. `createRun` 의 반환 타입이다. */
