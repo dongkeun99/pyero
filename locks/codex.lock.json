@@ -1,10 +1,10 @@
 {
     "actor":  "codex",
-    "taskId":  "0091-feedback10-review",
+    "taskId":  "0095-hand-fold-review",
     "paths":  [
                   "locks/codex.lock.json",
-                  "reviews/0091-feedback10-codex.md"
+                  "reviews/0095-hand-fold-codex.md"
               ],
-    "createdAt":  "2026-12-31T17:20:59Z",
-    "expiresAt":  "2027-01-01T17:20:59Z"
+    "createdAt":  "2027-01-01T05:48:24Z",
+    "expiresAt":  "2027-01-02T05:48:24Z"
 }
