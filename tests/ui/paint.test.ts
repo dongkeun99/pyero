@@ -1691,3 +1691,68 @@ test("이어서 할 게임이 없으면 말없이 새 판을 시작하지 않는
   // 안내만 적고 다시 그리지 않으면 **화면에 아무 변화가 없다** (reviews/0070 F-7).
   assert.ok(body.includes("renderTitle("), "안내를 적고도 타이틀을 다시 그리지 않는다");
 });
+
+// ── 판이 도는 동안의 머리말 ──────────────────────────────────────
+
+test("판이 도는 동안 머리말이 흐름에서 빠진다", () => {
+  // 교전에서 머리말 173px + `.shell` 의 gap 32px 가 손패를 `top: 706px` 로 밀었다.
+  // 세로 695px 창에서 손패 바닥이 856px — **161px 가 화면 밖**이고 자동 스크롤도 없었다.
+  // 고친 뒤 실측: 손패 바닥 651px, 695px 창에서 여백 44px (1536x695 하네스).
+  const css = readFileSync("styles/base.css", "utf8");
+  const block = cssBlocksOf(css, ".shell:has(.screen) .masthead");
+  assert.ok(block.length > 0,
+    "판이 도는 동안 머리말을 접는 규칙이 없다 — 손패가 다시 화면 밖으로 밀린다");
+
+  // **흐름에서 빼야** `.shell` 의 gap 2rem 까지 회수된다. `height` 만 줄이면 간격이 남는다.
+  assert.ok(/position:\s*absolute/.test(block),
+    "머리말이 아직 흐름 안에 있다 — gap 32px 가 그대로 남는다");
+  assert.ok(/height:\s*1px/.test(block), "머리말 높이가 접히지 않는다");
+
+  // **흐름 이탈과 시각적 숨김은 다르다** (reviews/0093 F-2). 절대 위치와 1px 를 남긴 채
+  // `clip-path: none` · `overflow: visible` 로 되돌리면 자식 글자가 1px 상자 **밖에**
+  // 그려져 머리말이 다시 보인다. 그 변조가 90개 시험을 전부 통과했다.
+  assert.ok(/clip-path:\s*inset\(/.test(block),
+    "머리말을 잘라내지 않는다 — 1px 상자 밖으로 글자가 넘쳐 다시 보인다");
+  assert.ok(/overflow:\s*hidden/.test(block),
+    "머리말의 넘침을 숨기지 않는다 — 글자가 상자 밖에 그려진다");
+
+  // `display: none` 이면 **문서의 유일한 h1** 이 접근성 트리에서 사라진다 (§6.3).
+  assert.ok(!/display:\s*none/.test(block),
+    "머리말을 display:none 으로 지운다 — 판이 도는 내내 h1 없는 문서가 된다");
+
+  // **`.sr-only` 와 한 규칙으로 묶으면 안 된다** (reviews/0093 F-1).
+  // 일반 선택자 목록은 미지원 의사 클래스 하나로 **전체가 무효**가 된다
+  // (W3C Selectors 4). `:has()` 를 모르는 브라우저에서 `.sr-only` 까지 죽어
+  // 보조기기 전용 글자가 화면에 드러난다 — 고치려던 것보다 큰 회귀다.
+  const grouped = new RegExp("\\.sr-only\\s*,[^{]*:has\\(");
+  assert.ok(!grouped.test(css),
+    ".sr-only 를 :has() 선택자와 한 목록에 묶었다 — 미지원 브라우저에서 둘 다 무효가 된다");
+});
+
+test("머리말을 접는 조건이 타이틀 화면을 건드리지 않는다", async () => {
+  // 규칙의 전제는 "판이 도는 화면만 `.screen` 을 그린다" 다. 그 전제가 깨지면
+  // 타이틀에서도 로고가 사라진다 — CSS 만 봐서는 드러나지 않는다.
+  // 설명 패널이 있으면 paint 가 `.layout` 으로 한 겹 감싼다 — 깊이를 가정하지 않고 찾는다.
+  const hasClass = (node: StubNode, name: string) =>
+    node.className.trim().split(/\s+/).includes(name);
+  const find = (node: StubNode, name: string): StubNode | undefined => {
+    if (hasClass(node, name)) return node;
+    for (const child of node.children) {
+      const hit = find(child, name);
+      if (hit !== undefined) return hit;
+    }
+    return undefined;
+  };
+  const host = await render(started(101));
+  assert.ok(find(host, "screen") !== undefined,
+    "판이 도는 화면이 .screen 을 달지 않는다 — 머리말이 접히지 않는다");
+
+  // 타이틀·오류 화면은 `renderPanel` 로 `.panel` 을 그린다. `.screen` 이 붙으면
+  // 타이틀에서도 로고가 접힌다.
+  const main = readFileSync("src/ui/main.ts", "utf8");
+  const panel = bodyOf(main, "function renderPanel");
+  assert.ok(panel.includes("`panel panel--${spec.kind}`"),
+    "타이틀 패널의 class 가 바뀌었다");
+  assert.ok(!/["'`]screen/.test(panel),
+    "타이틀 패널이 .screen 을 단다 — 타이틀에서도 머리말이 사라진다");
+});

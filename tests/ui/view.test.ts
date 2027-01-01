@@ -274,6 +274,8 @@ test("플레이 화면 스타일이 접근성 규칙을 갖춘다", () => {
   assert.match(css, /:focus-visible\s*\{/, "보이는 focus");
   assert.match(css, /--tap:\s*44px/, "최소 터치 영역 토큰");
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/, "동작 축소 존중");
+  // **단독 규칙이어야 한다.** 쉼표 목록으로 묶으면 `:has()` 같은 미지원 의사 클래스
+  // 하나가 목록 전체를 무효로 만들어 이 숨김까지 죽는다 (reviews/0093 F-1).
   assert.match(css, /\.sr-only\s*\{/, "보조기기 전용 텍스트");
   assert.match(css, /@media \(max-width: 30rem\)/, "세로 모바일 레이아웃");
   // 조작 요소는 최소 터치 영역을 따른다. 손패 카드는 `--hand-row` 를 쓰는데,
