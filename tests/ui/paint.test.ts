@@ -1000,8 +1000,17 @@ test("보상·휴식·카드 설명이 같은 효과 줄을 쓴다", async () =>
     assert.ok(action !== undefined, id + ": 후보가 행동에 없다");
     const card = campaign.cards.find(c => c.id === id)!;
     const lines = action.lines ?? [];
-    assert.equal(lines.length, card.effects.length + 1,
-      `${id}: 전력 줄 + 효과 ${card.effects.length}줄이 아니다 (${lines.length}줄)`);
+    // **전력은 줄이 아니라 `cost` 다** (오너 11차 판정 — 제목 오른쪽으로 옮겼다).
+    // 줄은 효과만 남는다.
+    assert.equal(lines.length, card.effects.length,
+      `${id}: 효과 ${card.effects.length}줄이 아니다 (${lines.length}줄)`);
+    assert.equal(action.cost, `${card.cost} 전력`,
+      `${id}: 전력이 제목 옆에 붙지 않았다 — ${String(action.cost)}`);
+    assert.ok(!flatten(lines).includes("전력"),
+      `${id}: 전력이 아직 효과 줄에 남아 있다 — ${flatten(lines)}`);
+    // 평문은 보조기기가 한 줄로 읽으므로 **비용이 빠지면 안 된다**.
+    assert.ok(action.detail.includes(`${card.cost} 전력`),
+      `${id}: 평문에서 전력이 사라졌다 — ${action.detail}`);
     assert.ok(flatten(lines).includes(flatten(nounLines(card.effects))),
       `${id}: 효과 줄이 명사형 생성기에서 나오지 않았다 — ${flatten(lines)}`);
   }
@@ -1018,6 +1027,35 @@ test("보상·휴식·카드 설명이 같은 효과 줄을 쓴다", async () =>
     assert.ok(flatten(item.lines).includes(flatten(nounLines(card.effects))),
       `${id}: 카드 설명이 다른 생성기를 쓴다 — ${flatten(item.lines)}`);
   }
+
+  // 2.5 **전력이 DOM 에서 제목 안, 효과 줄 밖**에 있다 (reviews/0097 F-5).
+  // 모델 값만 보면 `dom.ts` 가 append 를 지우거나 효과 뒤에 붙여도 통과한다.
+  const rewardHost = await render(game);
+  const byLabel = (id: string) => rewardHost.querySelectorAll(".choice button")
+    .find(b => textOf(b.querySelector(".btn-label")!).startsWith(
+      view.actions.find(a => a.key === id)!.label));
+  for (const id of options) {
+    const button = byLabel(id);
+    assert.ok(button !== undefined, id + ": 보상 버튼이 그려지지 않았다");
+    const label = button.querySelector(".btn-label");
+    assert.ok(label !== null, id + ": 제목이 없다");
+    // **제목 안**이어야 제목 오른쪽에 붙는다. 버튼 바로 밑이면 제목 아래로 내려간다.
+    const costs = label.querySelectorAll(".btn-cost");
+    assert.equal(costs.length, 1, `${id}: 제목 안의 전력이 1개가 아니다 (${costs.length})`);
+    assert.equal(button.querySelectorAll(".btn-cost").length, 1,
+      `${id}: 버튼 전체의 전력이 1개가 아니다 — 딴 곳에도 그렸다`);
+    const card = campaign.cards.find(c => c.id === id)!;
+    assert.equal(textOf(costs[0]!), `${card.cost} 전력`, id + ": 전력 값이 다르다");
+    // 효과 줄에는 전력이 없어야 한다.
+    for (const box of button.querySelectorAll(".btn-detail")) {
+      assert.ok(!textOf(box).includes("전력"), `${id}: 효과 줄에 아직 전력이 있다`);
+    }
+  }
+  // `.btn-cost` 가 블록이면 **줄이 바뀌어** 제목 오른쪽이 아니게 된다.
+  const costRule = cssBlocksOf(readFileSync("styles/base.css", "utf8"), ".btn-cost");
+  assert.ok(costRule.length > 0, ".btn-cost 규칙이 없다");
+  assert.ok(!/display:\s*block/.test(costRule),
+    ".btn-cost 가 블록이다 — 제목 오른쪽이 아니라 아랫줄로 내려간다");
 
   // 3. 그 줄이 **DOM 까지** 간다. 설명 패널을 펼쳐서 확인한다.
   const host = await render(game, new Set(["cards"]));
@@ -1048,8 +1086,8 @@ test("알림은 보조기기에 두 번 읽히지 않고 포인터를 가로채�
     toast(host as never, "다른 안내.");
     assert.equal(host.querySelectorAll(".toast").length, 1, "알림이 쌓였다");
     hostAfter = host;
-    // 오너가 저장 표시에 고른 4초와 같다.
-    assert.equal(TOAST_MS, 4000, "알림이 떠 있는 시간이 4초가 아니다");
+    // 들고 나는 연출을 넣으며 3초로 내렸다 (오너 11차 판정).
+    assert.equal(TOAST_MS, 3000, "알림이 떠 있는 시간이 3초가 아니다");
   } finally { restore(); }
   assert.equal(note.getAttribute("role"), null,
     "알림이 두 번째 live 영역을 만든다 — #live 하나로만 알린다");
@@ -1300,6 +1338,40 @@ test("종료 화면의 안내는 버튼보다 위에 있다", async () => {
   // 버튼 이름은 다시하기다.
   const again = host.querySelector(".actions")!.children[0]!;
   assert.equal(textOf(again), "다시하기", "버튼 이름이 다시하기가 아니다");
+});
+
+test("휴식 안내도 설명 바로 밑에 온다", async () => {
+  // 오너 11차 판정: "강화한 카드는 런이 끝날 때까지 유지된다 를
+  // 회복하거나 카드 한 장을 강화한다 의 밑에 넣어주세요."
+  // 전에는 종료 화면만 머리글 밑이었고 나머지는 **화면 맨 아래**로 떨어졌다.
+  // 휴식은 갈림길에서 고르는 쪽이라 순진한 정책으로는 닿지 않는다(이기면 회수로 간다).
+  // 종료 화면 시험과 같은 수법으로 snapshot 의 `screen` 만 휴식으로 돌린다 —
+  // **문구는 시험이 만들지 않고 buildView 가 만들게 둔다** (reviews/0070 F-7).
+  const game = started(101);
+  const rested = buildView({ ...game.snapshot()!, screen: "rest" } as never, campaign);
+  assert.ok(rested.note !== undefined && rested.note.includes("런이 끝날 때까지"),
+    "model 이 휴식 안내를 만들지 않는다: " + String(rested.note));
+
+  const restore = installDom();
+  let host: StubNode;
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    host = makeNode("div");
+    paint(host as never, rested as never, handlers as never, false, undefined, new Set());
+  } finally {
+    restore();
+  }
+  const kids = host.querySelector(".screen")!.children.map(c => c.className);
+  const noteAt = kids.findIndex(c => c.includes("screen-note"));
+  const leadAt = kids.findIndex(c => c === "screen-lead" || c === "lead-row");
+  assert.ok(noteAt >= 0, "휴식 안내가 그려지지 않았다");
+  assert.ok(leadAt >= 0, "설명 줄이 없다");
+  assert.equal(noteAt, leadAt + 1,
+    `안내가 설명 바로 밑이 아니다 (설명 ${leadAt}, 안내 ${noteAt}): ${kids.join(" > ")}`);
+  // 선택지보다 **위**에 있어야 고를 때 읽힌다.
+  const actionsAt = kids.findIndex(c => c === "actions");
+  assert.ok(actionsAt < 0 || noteAt < actionsAt,
+    `안내(${noteAt})가 선택지(${actionsAt})보다 아래에 있다`);
 });
 
 test("확인·취소·확정이 실제로 보내는 횟수와 내용", () => {
@@ -1694,39 +1766,131 @@ test("이어서 할 게임이 없으면 말없이 새 판을 시작하지 않는
 
 // ── 판이 도는 동안의 머리말 ──────────────────────────────────────
 
-test("판이 도는 동안 머리말이 흐름에서 빠진다", () => {
+test("판이 도는 동안 머리말이 한 줄로 줄고 게임명은 남는다", () => {
   // 교전에서 머리말 173px + `.shell` 의 gap 32px 가 손패를 `top: 706px` 로 밀었다.
   // 세로 695px 창에서 손패 바닥이 856px — **161px 가 화면 밖**이고 자동 스크롤도 없었다.
-  // 고친 뒤 실측: 손패 바닥 651px, 695px 창에서 여백 44px (1536x695 하네스).
+  // 처음엔 통째로 접었는데 **게임명이 판 내내 사라졌다** (오너 11차 판정). 한 줄만 남긴다.
   const css = readFileSync("styles/base.css", "utf8");
-  const block = cssBlocksOf(css, ".shell:has(.screen) .masthead");
-  assert.ok(block.length > 0,
-    "판이 도는 동안 머리말을 접는 규칙이 없다 — 손패가 다시 화면 밖으로 밀린다");
 
-  // **흐름에서 빼야** `.shell` 의 gap 2rem 까지 회수된다. `height` 만 줄이면 간격이 남는다.
-  assert.ok(/position:\s*absolute/.test(block),
-    "머리말이 아직 흐름 안에 있다 — gap 32px 가 그대로 남는다");
-  assert.ok(/height:\s*1px/.test(block), "머리말 높이가 접히지 않는다");
+  // 1. 군더더기 둘만 낭독에 남기고 화면에서 뺀다.
+  const hidden = cssBlocksOf(css, ".shell:has(.screen) .tagline");
+  assert.ok(hidden.length > 0, "판이 도는 동안 타그라인을 접는 규칙이 없다");
+  assert.ok(/\.shell:has\(\.screen\) \.eyebrow/.test(css), "구획 표시를 접는 규칙이 없다");
 
+  // **흐름에서 빼야** 자리를 돌려받는다. `height` 만 줄이면 간격이 남는다.
+  assert.ok(/position:\s*absolute/.test(hidden), "접은 조각이 아직 흐름 안에 있다");
+  assert.ok(/height:\s*1px/.test(hidden), "접은 조각의 높이가 줄지 않는다");
   // **흐름 이탈과 시각적 숨김은 다르다** (reviews/0093 F-2). 절대 위치와 1px 를 남긴 채
-  // `clip-path: none` · `overflow: visible` 로 되돌리면 자식 글자가 1px 상자 **밖에**
-  // 그려져 머리말이 다시 보인다. 그 변조가 90개 시험을 전부 통과했다.
-  assert.ok(/clip-path:\s*inset\(/.test(block),
-    "머리말을 잘라내지 않는다 — 1px 상자 밖으로 글자가 넘쳐 다시 보인다");
-  assert.ok(/overflow:\s*hidden/.test(block),
-    "머리말의 넘침을 숨기지 않는다 — 글자가 상자 밖에 그려진다");
+  // `clip-path: none` · `overflow: visible` 로 되돌리면 글자가 1px 상자 **밖에** 그려진다.
+  assert.ok(/clip-path:\s*inset\(/.test(hidden), "접은 조각을 잘라내지 않는다");
+  assert.ok(/overflow:\s*hidden/.test(hidden), "접은 조각의 넘침을 숨기지 않는다");
 
-  // `display: none` 이면 **문서의 유일한 h1** 이 접근성 트리에서 사라진다 (§6.3).
-  assert.ok(!/display:\s*none/.test(block),
+  // 2. **게임명은 남는다.** 접는 규칙에 걸리면 안 되고, 작아지기만 해야 한다.
+  assert.ok(!/\.shell:has\(\.screen\)[^{,]*\.wordmark\s*,/.test(hidden),
+    "게임명까지 같이 접었다 — 판이 도는 내내 제목이 사라진다 (오너 11차 판정)");
+  const small = cssBlocksOf(css, ".shell:has(.screen) .wordmark");
+  assert.ok(small.length > 0, "판이 도는 동안 게임명을 줄이는 규칙이 없다");
+  assert.ok(!/position:\s*absolute/.test(small) && !/display:\s*none/.test(small),
+    "게임명이 화면에서 빠졌다 — 작게 남겨야 한다");
+  const size = /font-size:\s*([0-9.]+)rem/.exec(small);
+  assert.ok(size !== null, "줄인 게임명의 크기가 rem 으로 고정돼 있지 않다");
+  // 원래 상한은 clamp 의 4.5rem 이다. 그보다 **확실히 작아야** 자리가 돌아온다.
+  assert.ok(Number(size[1]) <= 2,
+    `줄인 게임명이 ${size[1]}rem — 2rem 이하가 아니면 손패가 다시 밀린다`);
+
+  // 3. **바깥 여백도 줄여야 한다.** 한 줄 제목(24px)을 되살리면 `.shell` 의
+  // `padding-top: 2rem` + `gap: 2rem` 이 같이 돌아와 손패 바닥이 651 → 707px 가 되고
+  // 695px 창에서 12px 잘린다 (실측). 줄인 뒤 659px.
+  const shell = cssBlocksOf(css, ".shell:has(.screen)");
+  assert.ok(shell.length > 0, "판이 도는 동안 바깥 여백을 줄이는 규칙이 없다");
+  const pad = /padding-top:\s*([0-9.]+)rem/.exec(shell);
+  const gap = /gap:\s*([0-9.]+)rem/.exec(shell);
+  assert.ok(pad !== null && gap !== null, "줄인 여백이 rem 으로 고정돼 있지 않다");
+  // **합으로 본다** (reviews/0097 F-5). 각각 ≤1rem 만 보면 **둘 다 1rem** 이 통과하는데,
+  // 그러면 16px 가 더 붙어 688 → 704px 로 오너 창(695)을 9px 넘긴다.
+  assert.ok(Number(pad[1]) + Number(gap[1]) <= 1,
+    `바깥 여백 합이 ${Number(pad[1]) + Number(gap[1])}rem — 1rem 이하여야 손패가 들어간다`);
+  // 타이틀 화면의 여백은 그대로여야 한다 — 줄이는 규칙이 `:has(.screen)` 안에 있어야 한다.
+  const base = cssBlocksOf(css, ".shell");
+  assert.match(base, /gap:\s*2rem/, "타이틀 화면의 바깥 여백까지 줄였다");
+
+  // 4. `display: none` 이면 **문서의 유일한 h1** 이 접근성 트리에서 사라진다 (§6.3).
+  assert.ok(!/display:\s*none/.test(hidden),
     "머리말을 display:none 으로 지운다 — 판이 도는 내내 h1 없는 문서가 된다");
+  // 조상(`.masthead`)을 숨기면 안의 제목도 같이 사라진다. 그 규칙 자체가 없어야 한다.
+  assert.ok(!/\.shell:has\(\.screen\)\s+\.masthead\s*\{/.test(css),
+    "판이 도는 동안 머리말 전체를 겨냥하는 규칙이 있다 — 제목까지 같이 사라질 수 있다");
 
-  // **`.sr-only` 와 한 규칙으로 묶으면 안 된다** (reviews/0093 F-1).
+  // 5. **뒤에서 덮어쓰면 앞의 선언은 소용없다** (reviews/0097 F-5). 같은 선택자가 한 번만
+  // 나와야 "뒤에 풀어 주는 규칙을 덧붙이는" 변조가 통과하지 못한다.
+  const countOf = (needle: string) => css.split(needle).length - 1;
+  for (const sel of [".shell:has(.screen) .tagline", ".shell:has(.screen) .eyebrow",
+                     ".shell:has(.screen) .wordmark {", ".shell:has(.screen) {"]) {
+    assert.equal(countOf(sel), 1,
+      `선택자 "${sel}" 가 ${countOf(sel)}번 나온다 — 뒤에서 덮어쓰면 앞 선언이 무효가 된다`);
+  }
+
+  // 4. **`.sr-only` 와 한 규칙으로 묶으면 안 된다** (reviews/0093 F-1).
   // 일반 선택자 목록은 미지원 의사 클래스 하나로 **전체가 무효**가 된다
   // (W3C Selectors 4). `:has()` 를 모르는 브라우저에서 `.sr-only` 까지 죽어
   // 보조기기 전용 글자가 화면에 드러난다 — 고치려던 것보다 큰 회귀다.
   const grouped = new RegExp("\\.sr-only\\s*,[^{]*:has\\(");
   assert.ok(!grouped.test(css),
     ".sr-only 를 :has() 선택자와 한 목록에 묶었다 — 미지원 브라우저에서 둘 다 무효가 된다");
+});
+
+test("알림 연출이 수명과 같은 길이이고 동작 축소를 존중한다", async () => {
+  // 오너 11차 판정: "스르륵 떴다가 스르륵 없어지도록(3초)".
+  const css = readFileSync("styles/base.css", "utf8");
+  const { TOAST_MS } = await import("../../src/ui/dom.ts");
+
+  const anim = /animation:\s*toast-life\s+([0-9.]+)s/.exec(css);
+  assert.ok(anim !== null, "알림에 들고 나는 연출이 없다");
+  // **CSS 와 JS 가 어긋나면** 사라지기 전에 DOM 에서 빠지거나 투명해진 채 남는다.
+  assert.equal(Number(anim[1]) * 1000, TOAST_MS,
+    `연출 ${anim[1]}s 와 수명 ${TOAST_MS}ms 가 다르다`);
+
+  const at = css.indexOf("@keyframes toast-life");
+  assert.ok(at >= 0, "키프레임이 없다");
+  // **중괄호를 세어** 블록 끝을 찾는다. 첫 `}` 로 자르면 마지막 프레임의 닫는 괄호가
+  // 잘려 나가 그 프레임을 읽지 못한다.
+  const body = bodyFrom(css, at);
+  // **프레임을 하나씩 읽는다** (reviews/0097 F-5). `/0%\s*\{/` 는 `100%` 에도 맞아서
+  // 0% 를 불투명하게 바꿔도 100% 가 대신 맞아 통과했다.
+  const frame = (key: string) => {
+    const m = new RegExp("(?:^|[\\s,{])" + key + "\\s*\\{([^}]*)\\}").exec(body);
+    assert.ok(m !== null, `${key} 프레임이 없다`);
+    return m![1]!;
+  };
+  // 양 끝이 투명하고 가운데가 불투명해야 "스르륵 떴다가 스르륵" 이 된다.
+  assert.match(frame("0%"), /opacity:\s*0\s*;/, "시작이 투명하지 않다 — 툭 뜬다");
+  assert.match(frame("100%"), /opacity:\s*0\s*;/, "끝이 투명하지 않다 — 툭 사라진다");
+  assert.match(frame("8%"), /opacity:\s*1/, "들어온 뒤가 불투명하지 않다 — 읽을 수 없다");
+  assert.match(frame("88%"), /opacity:\s*1/, "나가기 전이 불투명하지 않다");
+  // `.toast` 는 `translateX(-50%)` 로 가운데 정렬한다. 키프레임에서 빼면 왼쪽으로 튄다.
+  assert.ok(!/transform:\s*translate(?!\(-50%)/.test(body),
+    "키프레임이 -50% 를 빠뜨렸다 — 알림이 왼쪽으로 튄다");
+
+  // **동작 축소에서 사라지면 안 된다.** 전역 축소 규칙이 지속을 0.01ms 로 강제하는데
+  // `both` 와 만나면 마지막 키프레임(투명)으로 건너뛴다. `no-preference` 안에 둬야
+  // 축소 환경에서 연출만 빠지고 알림은 불투명하게 남는다.
+  //
+  // **중괄호 범위로 본다** (reviews/0097 F-5). 앞뒤 위치만 비교하면 빈 보호 블록을 두고
+  // 그 뒤에 연출을 내놓아도 통과한다.
+  const guardAt = css.indexOf("@media (prefers-reduced-motion: no-preference)");
+  assert.ok(guardAt >= 0, "동작 축소 보호 블록이 없다");
+  const guard = bodyFrom(css, guardAt);
+  assert.ok(/\.toast\s*\{[^}]*animation:\s*toast-life/.test(guard),
+    "알림 연출이 동작 축소 보호 블록 **안**에 없다 — 축소 환경에서 알림이 아예 안 보인다");
+
+  // **예약 인수가 상수여야 한다** (reviews/0097 F-5). `TOAST_MS` 값만 비교하면
+  // `setTimeout(..., 500)` 처럼 **인수를 직접 바꾼** 변조를 못 잡는다.
+  const dom = readFileSync("src/ui/dom.ts", "utf8");
+  // 콜백 안에 `;` 가 있으므로 `[^;]*` 로는 건너뛰지 못한다 (한 번 당했다).
+  assert.match(dom, /setTimeout\([\s\S]*?,\s*TOAST_MS\s*\)/,
+    "알림 제거 예약이 TOAST_MS 를 쓰지 않는다 — 연출과 어긋날 수 있다");
+  assert.ok(!/setTimeout\([\s\S]*?,\s*[0-9]+\s*\)/.test(dom),
+    "알림 제거 예약에 숫자를 직접 적었다 — TOAST_MS 와 따로 놀 수 있다");
 });
 
 test("머리말을 접는 조건이 타이틀 화면을 건드리지 않는다", async () => {

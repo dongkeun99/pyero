@@ -4,8 +4,9 @@ import { test } from "node:test";
 import { campaign } from "../../src/content/campaign.ts";
 import { cardText, enemyText, relicText, statusText, termText } from "../../src/content/text/ko.ts";
 import { createRun, startCommand, type RunCommand, type Snapshot } from "../../src/core/map.ts";
+import { installDom, makeNode, textOf } from "./dom-stub.ts";
 import { load, save } from "../../src/core/save.ts";
-import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, flatten, INLINE_KEYS, listedActions, nextCommandId, nounLines, relicLine, towardMark, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
+import { aimedAll, brief, briefAimedAll, briefAll, buildView, describe, describeAll, flatten, gateFor, INLINE_KEYS, listedActions, nextCommandId, nounLines, relicLine, towardMark, towardWord, undo, undoDepth, type Action, type Guide, type UiState } from "../../src/ui/model.ts";
 
 type Game = ReturnType<typeof createRun>;
 
@@ -27,6 +28,13 @@ function clone(game: Game): Game {
 }
 
 const view = (game: Game, ui: UiState = {}) => buildView(game.snapshot()!, campaign, ui);
+
+/** paint 를 돌릴 때 쓰는 빈 핸들러. 대역에서는 입력을 흘린다. */
+const noop = () => { /* 흘린다 */ };
+const paintHandlers = {
+  onAct: noop, onPickCard: noop, onPickTarget: noop, onRestart: noop,
+  onUndo: noop, onLeave: noop, onToggleGuide: noop,
+};
 
 test("뷰모델이 내놓는 모든 행동을 엔진이 받아들인다", () => {
   // UI 가 누를 수 없는 버튼을 보여주면 안 된다. 각 행동을 복제한 런에 실제로 넣어 본다.
@@ -1325,14 +1333,20 @@ test("설명 본문 상한이 뷰포트에서 유도된다", () => {
     "전환점에 px 하한이 없다 — 작은 기본 글꼴에서 너무 일찍 켜진다");
   const at = wide.indexOf('.layout > .guides > .guide[data-guide="terms"] > .guide-body');
   assert.ok(at >= 0, "여백 배치에 본문 상한 규칙이 없다 — 상한이 뷰포트 기준으로 돌아갔다");
-  // 카드 상자는 **더 낮은 상한**을 받는다 — 용어 상자를 줄이지 않는다는 것이 핵심이다.
-  // "남은 몫" 이 아니다 (reviews/0085 F-7): 빼는 값이 언제나 6rem 하나라 용어가 꽉 차면
-  // 잔여는 0 인데도 카드는 6rem 만 뺀다. 이 시험은 **비대칭만** 보장하지 잔여량을 보장하지 않는다.
+  // **이제 두 상자가 같은 상한을 쓴다** (오너 11차 판정: "카드 설명의 단어들이 보여지는
+  // 영역을 용어 설명의 보여지는 영역처럼 좀 넓혀주세요"). 10차의 비대칭(`- 6rem`)은
+  // 카드 쪽만 한 뼘 좁게 만들었다. 용어 쪽 상한은 건드리지 않았으므로 10차 요구
+  // ("용어 설명의 보이는 범위는 그대로")와도 어긋나지 않는다.
   const secondAt = wide.indexOf('.layout > .guides > .guide[data-guide="cards"] > .guide-body');
-  assert.ok(secondAt >= 0, "카드 상자의 몫을 따로 정하지 않았다 — 둘을 반씩 나누고 있다");
+  assert.ok(secondAt >= 0, "카드 상자의 상한 규칙이 없다");
   const second = wide.slice(secondAt, wide.indexOf("}", secondAt));
-  assert.ok(second.includes("- 6rem"), "둘째 상자가 첫 상자와 같은 몫을 쓴다");
+  assert.ok(!second.includes("- 6rem"),
+    "카드 설명이 아직 용어 설명보다 6rem 좁다 — 같은 몫을 써야 한다");
   const rule = wide.slice(at, wide.indexOf("}", at));
+  // 같은 값인지 **문자열로** 맞춘다. 한쪽만 바뀌면 여기서 걸린다.
+  const maxOf = (block: string) => /max-height:\s*([^;]+);/.exec(block)?.[1]?.trim();
+  assert.equal(maxOf(second), maxOf(rule),
+    "두 상자의 상한이 다르다 — 카드 설명이 용어 설명과 같은 영역을 써야 한다");
   const calcAt = rule.indexOf("calc(");
   assert.ok(calcAt >= 0, "상한이 calc 로 유도되지 않았다 — 짧은 뷰포트를 지키지 못한다");
   const inner = rule.slice(calcAt + 5, rule.indexOf(")", calcAt));
@@ -1510,6 +1524,147 @@ test("전체 대상 카드는 앞면에서 전체라고 말한다", () => {
   assert.equal(face.detail, briefAimedAll(sweep.effects), "손패 표시가 전체 표기를 쓰지 않는다");
   assert.notEqual(face.detail, briefAll(sweep.effects), "손패가 아직 방향 없는 표기를 쓴다");
   assert.match(face.detail, /전체/, "손패에 전체가 보이지 않는다: " + face.detail);
+});
+
+test("방향이 섞인 카드는 앞면에서 나에게를 밝힌다", async () => {
+  // 오너 11차 판정: "연쇄 방출에 전체 피해 8 · 과열 2 — 과열 2가 상대인지 나인지 불분명".
+  // 앞의 효과가 적을 때리면 뒤의 self 효과도 적에게 가는 것처럼 읽힌다.
+  const mixedIds: string[] = [];
+  for (const card of campaign.cards) {
+    const aimed = card.effects.filter(e => e.kind !== "draw");
+    const mixed = aimed.some(e => e.target === "self") && aimed.some(e => e.target !== "self");
+    const line = briefAimedAll(card.effects);
+    if (mixed) {
+      mixedIds.push(card.id);
+      assert.match(line, /나에게/,
+        `${card.id}: 방향이 섞였는데 앞면이 나에게를 말하지 않는다 — "${line}"`);
+    } else {
+      // **섞이지 않은 카드는 그대로다.** 전부 붙이면 군더더기가 된다 (오너 3차 판정).
+      assert.ok(!line.includes("나에게"),
+        `${card.id}: 방향이 하나뿐인데 나에게가 붙었다 — "${line}"`);
+    }
+  }
+  // 이 캠페인에 실제로 섞인 카드가 있어야 위 단언이 공허하지 않다.
+  assert.ok(mixedIds.includes("cascade"),
+    "연쇄 방출이 혼합 카드로 잡히지 않는다 — 시험이 공허하다: " + mixedIds.join(","));
+
+  // 문제로 지목된 그 카드의 **실제 문자열**을 통째로 본다.
+  const cascade = campaign.cards.find(c => c.id === "cascade")!;
+  assert.equal(briefAimedAll(cascade.effects), "전체 피해 8 · 나에게 과열 2",
+    "연쇄 방출 앞면이 기대한 문구가 아니다");
+
+  // **helper 만 보면 손패가 그것을 안 써도 통과한다.** 손패 한 장을 연쇄 방출로 바꿔 본다.
+  const { game, id } = fresh(101);
+  let guard = 0;
+  while (guard++ < 400 && game.snapshot()!.screen !== "battle") {
+    const next = view(game).actions[0];
+    if (next === undefined) break;
+    game.dispatch({ ...next.move, id: id() } as RunCommand);
+  }
+  const live = game.snapshot()!;
+  assert.equal(live.screen, "battle", "교전에 닿지 못했다");
+  const held = live.battle!.zones.hand[0]!;
+  const swapped = {
+    ...live,
+    battle: { ...live.battle!, deck: live.battle!.deck.map(d => d.id === held ? { ...d, card: "cascade" } : d) },
+  };
+  const swappedView = buildView(swapped as never, campaign);
+  const face = swappedView.hand.find(h => h.key === held);
+  assert.ok(face !== undefined, "바꿔 끼운 카드가 손패에 없다");
+  assert.match(face.detail, /나에게 과열 2/, "손패 앞면에 방향이 안 보인다: " + face.detail);
+
+  // **그려진 카드 앞면까지 본다** (reviews/0097 F-5). 모델만 보면 렌더러가
+  // `card.detail` 에서 "나에게 " 만 지워도 통과한다.
+  const restore = installDom();
+  let drawn: string;
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    const host = makeNode("div");
+    paint(host as never, swappedView as never, paintHandlers as never, false, undefined, new Set());
+    const cardFace = host.querySelectorAll(".card-face")
+      .find(b => textOf(b).includes("연쇄 방출"));
+    assert.ok(cardFace !== undefined, "연쇄 방출이 손패에 그려지지 않았다");
+    drawn = textOf(cardFace.querySelector(".card-detail")!);
+  } finally { restore(); }
+  assert.match(drawn, /나에게 과열 2/,
+    "그려진 카드 앞면에 방향이 없다 — 렌더러가 지웠다: " + drawn);
+});
+
+test("경로 선택지에 조사가 박혀 있지 않고 확인 문장이 붙여 읽는다", async () => {
+  // 오너 11차 판정: "회수로"→"회수", "휴식으로"→"휴식".
+  // 라벨에 조사를 박아 두면 "회수 갑니다" 같은 문장을 만들 수 없다.
+  assert.equal(towardWord("휴식"), "으로", "받침 있는 낱말에 로를 붙였다");
+  assert.equal(towardWord("회수"), "로", "받침 없는 낱말에 으로를 붙였다");
+  assert.equal(towardWord("노심"), "으로", "노심의 조사가 틀렸다");
+  assert.equal(towardWord("1구역"), "으로", "구역의 조사가 틀렸다");
+  // 받침 ㄹ 은 "로" 다 — "서울로" 이지 "서울으로" 가 아니다.
+  assert.equal(towardWord("서울"), "로", "받침 ㄹ 에 으로를 붙였다");
+
+  // 갈림길은 전투 몇 판 뒤에 있다. **거기까지 이겨서 가는 것은 이 시험의 관심이 아니므로**
+  // 경로 화면 snapshot 의 `index` 만 갈림길 구역으로 옮긴다 (같은 수법을 종료 화면·손패
+  // 교체 시험이 쓴다). 경로 화면은 `campaign.map[index]` 와 덱·부품·체력만 읽는다.
+  const forkAt = campaign.map.findIndex(n => "choices" in n);
+  assert.ok(forkAt >= 0, "캠페인에 갈림길이 없다");
+  const { game } = fresh(101);
+  assert.equal(game.snapshot()!.screen, "map", "시작이 경로 화면이 아니다");
+  const atFork = { ...game.snapshot()!, index: forkAt } as Snapshot;
+  const forked = buildView(atFork, campaign);
+
+  for (const label of ["휴식", "회수"]) {
+    const action = forked.actions.find(a => a.label === label);
+    assert.ok(action !== undefined,
+      `선택지 "${label}" 가 없다 — 조사가 아직 박혀 있다: ${forked.actions.map(a => a.label).join(",")}`);
+    // 확인 상자가 조사를 **붙여** 읽는다.
+    const gate = gateFor(action, atFork, campaign);
+    assert.ok(gate !== undefined, `${label}: 갈림길인데 묻지 않는다`);
+    assert.ok(gate.body.some(line => line === `${label}${towardWord(label)} 갑니다.`),
+      `${label}: 확인 문장이 조사를 붙여 읽지 않는다 — ${gate.body.join(" / ")}`);
+    assert.equal(gate.mark, label, `${label}: 강조 조각이 라벨과 다르다`);
+  }
+  // 길이 하나뿐인 구역은 라벨에 조사가 붙은 채로 나온다 — "1구역으로".
+  const soloAt = campaign.map.findIndex(n => !("choices" in n));
+  const solo = buildView({ ...game.snapshot()!, index: soloAt } as Snapshot, campaign);
+  assert.ok(solo.actions.some(a => /(으로|로)$/.test(a.label)),
+    "단일 경로 라벨에 방향 조사가 없다: " + solo.actions.map(a => a.label).join(","));
+
+  // **화면까지 본다** (reviews/0097 F-5). 모델만 보면 렌더러가 한쪽 라벨만
+  // "회수로" 로 되돌려도 통과한다. 그려진 버튼 글자를 통째로 대조한다.
+  const restore = installDom();
+  let drawn: string[];
+  try {
+    const { paint } = await import("../../src/ui/dom.ts");
+    const host = makeNode("div");
+    paint(host as never, forked as never, paintHandlers as never, false, undefined, new Set());
+    drawn = host.querySelectorAll(".choice button")
+      .map(b => textOf(b.querySelector(".btn-label") ?? b).trim());
+  } finally { restore(); }
+  for (const label of ["휴식", "회수"]) {
+    assert.ok(drawn.includes(label),
+      `그려진 버튼에 "${label}" 가 없다 — 렌더러가 조사를 붙였다: ${drawn.join(" / ")}`);
+  }
+  assert.ok(!drawn.some(t => t === "휴식으로" || t === "회수로"),
+    "그려진 버튼에 조사가 붙어 있다: " + drawn.join(" / "));
+
+  // **그려진 확인 상자의 문장도 통째로 본다** (reviews/0097 F-5). 모델의 `body` 만 보면
+  // 모달 렌더러가 강조 뒤 "로 갑니다" 를 " 갑니다" 로 바꿔도 통과한다.
+  for (const label of ["휴식", "회수"]) {
+    const action = forked.actions.find(a => a.label === label)!;
+    const gate = gateFor(action, atFork, campaign)!;
+    const off = installDom();
+    let sentences: string[];
+    try {
+      const { askModal } = await import("../../src/ui/dom.ts");
+      const host = makeNode("div");
+      const behind = makeNode("section");
+      behind.className = "screen";
+      host.append(behind);
+      const close = askModal(host as never, gate as never, noop, noop);
+      sentences = host.querySelectorAll(".modal-body").map(p => textOf(p).trim());
+      close();
+    } finally { off(); }
+    assert.ok(sentences.includes(`${label}${towardWord(label)} 갑니다.`),
+      `${label}: 그려진 확인 문장이 다르다 — ${sentences.join(" / ")}`);
+  }
 });
 
 test("부품 설명이 선언에서 생성되고 용어 설명에 들어간다", () => {

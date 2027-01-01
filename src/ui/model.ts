@@ -50,6 +50,12 @@ export type Action = {
    */
   readonly lines?: readonly DetailLine[];
   /**
+   * 카드면 전력 비용 (`"2 전력"`). **이름 오른쪽**에 작게 붙인다 (오너 11차 판정).
+   * 설명 패널의 `Guide` 항목이 쓰는 `cost` 와 같은 뜻이고 같은 자리에 그려진다.
+   * 전에는 `lines[0]` 이라 제목 **밑**에 효과와 섞여 나왔다.
+   */
+  readonly cost?: string;
+  /**
    * **보조기기에만** 읽히는 설명. 화면에는 나오지 않는다.
    *
    * 오너가 새로고침의 툴팁을 지워 달라고 해서 `detail` 을 비웠더니 `title` 과 함께
@@ -209,6 +215,23 @@ export function towardMark(amount: number): string {
   return [3, 6, 0].includes(Math.abs(amount) % 10) ? "으로" : "로";
 }
 
+/**
+ * **낱말** 뒤에 붙일 방향격 조사. `towardMark` 의 낱말판이다.
+ *
+ * 받침이 없거나 받침이 ㄹ 이면 "로", 그 밖에는 "으로". 한글 음절은
+ * `0xAC00 + (초성*21 + 중성)*28 + 종성` 이라 종성은 `(코드 - 0xAC00) % 28` 로 읽는다
+ * (0 = 받침 없음, 8 = ㄹ).
+ *
+ * 경로 선택지에서 조사를 뗐기 때문에 필요해졌다 (오너 11차 판정: "회수로"→"회수").
+ * 라벨에 조사를 박아 두면 "회수 갑니다" 같은 문장을 만들 수 없다. 한글이 아니면 "로" 다.
+ */
+export function towardWord(word: string): string {
+  const last = word.charCodeAt(word.length - 1) - 0xac00;
+  if (last < 0 || last > 11171) return "로";
+  const final = last % 28;
+  return final === 0 || final === 8 ? "로" : "으로";
+}
+
 /** 방향 + 짧은 형. 적 예고의 괄호 안처럼 **한눈에 읽어야 하는 자리**에 쓴다. */
 export function aimed(effect: Effect, side: Side = "player"): string {
   if (effect.kind === "draw") return brief(effect);
@@ -235,14 +258,28 @@ export function briefAll(effects: readonly Effect[]): string {
 }
 
 /**
- * 앞면용 짧은 형에 **전체 대상만** 표시한다.
+ * 앞면용 짧은 형에 **전체 대상**과 **섞인 방향**을 표시한다.
  *
  * 방향은 원래 앞면에서 빼지만(위 `brief`), 전체 공격과 단일 공격이 똑같이 "피해 4" 로
  * 보이면 비용 2 를 왜 내는지 읽히지 않는다 (오너 8차 판정 — 일소는 전체 피해 4 다).
- * `chosen` 과 `self` 는 지금처럼 방향을 적지 않는다 — 손패 대부분이 그쪽이라 군더더기가 된다.
+ *
+ * **한 카드 안에서 방향이 섞이면 `self` 쪽에 "나에게" 를 붙인다** (오너 11차 판정:
+ * "연쇄 방출에 전체 피해 8 · 과열 2 라고 적혀있는데 과열 2가 상대인지 나인지 불분명").
+ * 연쇄 방출·방출·과부하가 그렇다 — 앞의 효과가 적을 때리므로 뒤의 과열·출력도
+ * 적에게 가는 것처럼 읽힌다. 방향이 **섞이지 않은** 카드(차폐·응급 처치처럼 전부 self)는
+ * 그대로 둔다. 손패 대부분이 그쪽이라 모두 붙이면 군더더기가 된다.
  */
 export function briefAimedAll(effects: readonly Effect[]): string {
-  return effects.map(e => (e.kind !== "draw" && e.target === "all" ? "전체 " : "") + brief(e)).join(" · ");
+  // `draw` 는 대상이 없다. 방향이 섞였는지 판단에서도 빼야 "카드 2장" 한 장짜리 카드가
+  // 혼합으로 잡히지 않는다.
+  const aimed = effects.filter(e => e.kind !== "draw");
+  const mixed = aimed.some(e => e.target === "self") && aimed.some(e => e.target !== "self");
+  return effects.map(e => {
+    if (e.kind === "draw") return brief(e);
+    if (e.target === "all") return "전체 " + brief(e);
+    if (mixed && e.target === "self") return "나에게 " + brief(e);
+    return brief(e);
+  }).join(" · ");
 }
 
 /**
@@ -480,11 +517,12 @@ export function gateFor(action: Action, snapshot: Snapshot | undefined,
       // D-10 으로 되돌리기는 구역 안에서만 되므로 이 선택은 되돌릴 수 없다.
       // 길이 하나뿐인 구역(`choice` 없음)은 고를 것이 없으므로 묻지 않는다.
       if (action.move.choice === undefined) return undefined;
-      // 라벨이 이미 "휴식으로" · "회수로" 라 조사가 붙어 있다. 그대로 쓴다.
-      const where = action.label.replace(/으?로$/, "");
+      // **라벨에는 조사가 없다** (오너 11차 판정: "회수로"→"회수"). 여기서 붙여 읽는다.
+      // 받침에 따라 "휴식으로" · "회수로" 가 갈리므로 `towardWord` 로 고른다.
+      const where = action.label;
       return {
         title: "이 길로 갑니다",
-        body: [`${action.label} 갑니다.`, "다른 길은 닫히며 되돌릴 수 없습니다.",
+        body: [`${where}${towardWord(where)} 갑니다.`, "다른 길은 닫히며 되돌릴 수 없습니다.",
           "진행하시겠습니까?"],
         mark: where, cancel: "취소", confirm: "진행",
       };
@@ -738,7 +776,8 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       for (const choice of node.choices) {
         actions.push({
           key: `${node.node}:${choice}`,
-          label: choice === "rest" ? "휴식으로" : "회수로",
+          // **조사를 떼고 이름만 쓴다** (오너 11차 판정). 확인 상자가 붙여 읽는다.
+          label: choice === "rest" ? "휴식" : "회수",
           detail: choice === "rest" ? "회복 또는 카드 강화" : "부품 하나를 챙긴다",
           move: { type: "map_select", node: node.node, choice },
           tone: "primary",
@@ -747,7 +786,9 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
     } else if (node !== undefined) {
       actions.push({
         key: node.node,
-        label: `${NODE_LABEL[node.node] ?? node.node}으로`,
+        // 조사를 박지 않고 **낱말에서 고른다** — "1구역으로" · "노심으로" 가 그대로 나오되,
+        // 받침 없는 구역 이름이 생겨도 "…로" 로 맞는다.
+        label: (label => `${label}${towardWord(label)}`)(NODE_LABEL[node.node] ?? node.node),
         detail: nodeKind(campaign, s.index),
         move: { type: "map_select", node: node.node },
         tone: "primary",
@@ -764,16 +805,21 @@ export function buildView(s: Snapshot, campaign: Campaign, ui: UiState = {}): Vi
       const entry = isCard ? cardText[id] : relicText[id];
       const effects = isCard ? cardOf(campaign, id).effects : [];
       // 보상도 휴식과 **같은 명사형·강조**를 쓴다 (오너 10차 판정). 한쪽만 다르면 어색하다.
-      const lines: DetailLine[] = isCard
-        ? [[{ text: "" }, { text: `${cardOf(campaign, id).cost} 전력`, accent: true }],
-           ...nounLines(effects)]
+      // **전력은 줄에 넣지 않는다** (오너 11차 판정: "카드 제목 우측에 전력을 적어주세요").
+      // 설명 패널의 `guide-cost` 와 같은 자리다 — 두 화면이 같은 모양으로 읽힌다.
+      const lines: DetailLine[] = isCard ? [...nounLines(effects)]
         // 부품 설명은 용어 설명에 있으므로 여기서 되풀이하지 않는다 (오너 9차 판정).
         : [];
-      const detail = flatten(lines);
+      const cost = isCard ? `${cardOf(campaign, id).cost} 전력` : undefined;
+      // 평문은 전력을 **앞에 둔 채로** 유지한다. 보조기기와 `title` 은 한 줄로 읽으므로
+      // 화면에서 위치가 옮겨갔다고 비용이 빠지면 안 된다.
+      const detail = [...(cost === undefined ? [] : [cost]), flatten(lines)]
+        .filter(part => part.length > 0).join(" · ");
       actions.push({
         key: id,
         label: entry?.name ?? id,
         detail,
+        ...(cost === undefined ? {} : { cost }),
         ...(lines.length > 0 ? { lines } : {}),
         move: isCard ? { type: "reward_pick", card: id } : { type: "relic_pick", relic: id },
         tone: "normal",

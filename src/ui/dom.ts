@@ -136,8 +136,12 @@ export function askModal(host: HTMLElement, choice: Choice,
   return () => close(() => { /* 조용히 닫는다 — 취소도 확정도 아니다 */ });
 }
 
-/** 알림이 떠 있는 시간. 오너가 저장 표시에 고른 4초와 같게 둔다 (reviews/0081 F-3). */
-export const TOAST_MS = 4000;
+/**
+ * 알림이 떠 있는 시간. **`styles/base.css` 의 `toast-life` 와 같은 값이어야 한다** —
+ * 어긋나면 사라지기 전에 DOM 에서 빠지거나 투명해진 채 남는다. paint 시험이 둘을 맞춘다.
+ * 4초였는데 들고 나는 연출을 넣으며 3초로 내렸다 (오너 11차 판정).
+ */
+export const TOAST_MS = 3000;
 
 /**
  * 잠깐 떴다 사라지는 알림 (오너 10차 판정 — 대상 선택 안내).
@@ -459,7 +463,11 @@ function actionList(actions: readonly Action[], onAct: (action: Action) => void)
     const row = el("div", "choice");
     const button = el("button", `btn btn--${action.tone}`);
     button.type = "button";
-    button.append(el("span", "btn-label", action.label));
+    const name = el("span", "btn-label", action.label);
+    // 전력은 이름 **바로 오른쪽**에 작게 붙인다 (오너 11차 판정). 설명 패널의
+    // `guide-cost` 와 같은 자리·같은 모양이라 두 화면이 같게 읽힌다.
+    if (action.cost !== undefined) name.append(el("span", "btn-cost", action.cost));
+    button.append(name);
     // 줄과 강조가 있으면 그것을 그린다. 없으면 평문 한 줄이다 (오너 10차 판정).
     if (action.lines !== undefined && action.lines.length > 0) {
       button.append(detailBox("span", "btn-detail", action.lines));
@@ -564,10 +572,12 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
   } else {
     root.append(el("p", "screen-lead", view.lead));
   }
-  // 종료 화면의 안내는 **버튼보다 위**에 둔다. 아래에 두면 "아래 버튼을 누른다" 가
-  // 가리키는 버튼이 정작 자기 위에 있게 된다 (오너 8차 판정).
-  const terminal = view.screen === "victory" || view.screen === "defeat";
-  if (terminal && view.note !== undefined) root.append(el("p", "screen-note", view.note));
+  // 안내는 **설명 바로 밑**이다. 종료 화면은 아래에 두면 "아래 버튼을 누른다" 가
+  // 가리키는 버튼이 정작 자기 위에 있게 되고 (오너 8차 판정), 휴식은 "강화한 카드는
+  // 런이 끝날 때까지 유지된다" 가 화면 맨 아래로 떨어져 고를 때 안 보였다
+  // (오너 11차 판정: "회복하거나 카드 한 장을 강화한다 의 밑에 넣어주세요").
+  // 두 요구가 같은 자리를 가리키므로 화면을 가리지 않고 한 군데서 그린다.
+  if (view.note !== undefined) root.append(el("p", "screen-note", view.note));
   // 보상 화면은 **계기판 줄 오른쪽 끝**에 새로고침과 건너뛰기를 둔다 (오너 8·9차 판정).
   const reroll = pick(view, "reroll");
   const skip = view.screen === "reward" || view.screen === "relic" ? pick(view, "skip") : undefined;
@@ -614,7 +624,6 @@ export function paint(host: HTMLElement, view: View, handlers: Handlers, leaving
     group.append(again);
     root.append(group);
   }
-  if (!terminal && view.note !== undefined) root.append(el("p", "screen-note", view.note));
 
   if (view.guides.length > 0 && handlers.onToggleGuide !== undefined) {
     const layout = el("div", "layout");
